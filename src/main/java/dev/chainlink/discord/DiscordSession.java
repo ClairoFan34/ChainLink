@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
@@ -22,8 +23,9 @@ import java.util.regex.Pattern;
  *
  * <p>Privacy and safety rules followed here:
  * <ul>
- *   <li>Access and refresh tokens live only in local variables during the callback chain, are freed from
- *       native memory right away, and are never logged, shown or written to disk.</li>
+ *   <li>The access token lives only in local variables during the callback chain and is freed from native
+ *       memory right away. The refresh token is kept only in the OS password store ({@link TokenStore}),
+ *       never in a file of ours. Neither is ever logged or shown.</li>
  *   <li>Friend names are kept in memory for the test screen only. They are not logged or sent to chat,
  *       because Minecraft writes chat to latest.log.</li>
  *   <li>Every native call is wrapped so a Java-side failure can't crash the game.</li>
@@ -45,6 +47,9 @@ public final class DiscordSession {
     public enum Phase { NOT_STARTED, LOADING, WAITING_FOR_APPROVAL, EXCHANGING, CONNECTING, READY, FAILED }
 
     private static DiscordSession instance;
+    private final TokenStore tokenStore = new TokenStore(APPLICATION_ID);
+    private boolean autoStartTried;
+    private boolean silent;
 
     private DiscordNative lib;
     private Memory client;
@@ -79,8 +84,13 @@ public final class DiscordSession {
         }
     }
 
-    /** Starts (or restarts) the sign-in test. */
+    /** Starts (or restarts) sign-in because the player asked: may show Discord's approval prompt. */
     public void start() {
+        silent = false;
+        begin();
+    }
+
+    private void begin() {
         if (phase == Phase.LOADING || phase == Phase.WAITING_FOR_APPROVAL || phase == Phase.EXCHANGING
                 || phase == Phase.CONNECTING) {
             return;
@@ -98,10 +108,45 @@ public final class DiscordSession {
                 readFriends();
                 return;
             }
-            authorize();
+            Optional<String> saved = tokenStore.load();
+            if (saved.isPresent()) refresh(saved.get());
+            else authorize();
         } catch (Throwable t) {
             fail(describeLoadError(t), t);
         }
+    }
+
+    /**
+     * At game start: reconnect silently if a sign-in is saved. Never prompts. Does nothing when there is no
+     * saved sign-in or the SDK library isn't installed.
+     */
+    public void startSilentlyIfSignedIn() {
+        if (autoStartTried) return;
+        autoStartTried = true;
+        try {
+            if (tokenStore.load().isEmpty()) return;
+            silent = true;
+            begin();
+        } catch (Throwable t) {
+            fail(describeLoadError(t), t);
+        }
+    }
+
+    /** Forgets the saved sign-in and disconnects. */
+    public void signOut() {
+        tokenStore.delete();
+        try {
+            if (lib != null && client != null) lib.Discord_Client_Disconnect(client);
+        } catch (Throwable t) {
+            LOG.debug("Disconnect failed", t);
+        }
+        friends = List.of();
+        selfName = "";
+        set(Phase.NOT_STARTED, "Signed out. Your saved Discord sign-in was removed.");
+    }
+
+    public boolean hasSavedSignIn() {
+        return tokenStore.load().isPresent();
     }
 
     // ---- loading ----
@@ -218,27 +263,59 @@ public final class DiscordSession {
 
     private void exchange(String code, String verifier, String redirectUri) {
         set(Phase.EXCHANGING, "Finishing sign-in…");
-        DiscordNative.TokenExchangeCallback cb = (result, accessToken, refreshToken, tokenType, expiresIn, scopes, userData) -> {
+        DiscordNative.TokenExchangeCallback cb = tokenCallback(false);
+        keepAlive.add(cb);
+        lib.Discord_Client_GetToken(client, APPLICATION_ID, Handles.in(code), Handles.in(verifier),
+                Handles.in(redirectUri), cb, NO_FREE, Pointer.NULL);
+    }
+
+    /** Uses a saved refresh token to get a fresh access token without asking the player. */
+    private void refresh(String refreshToken) {
+        set(Phase.CONNECTING, "Reconnecting with your saved sign-in…");
+        DiscordNative.TokenExchangeCallback cb = tokenCallback(true);
+        keepAlive.add(cb);
+        lib.Discord_Client_RefreshToken(client, APPLICATION_ID, Handles.in(refreshToken), cb, NO_FREE, Pointer.NULL);
+    }
+
+    /**
+     * Handles a token response: saves the new refresh token (Discord rotates it on every use) to the OS
+     * password store and connects with the access token.
+     */
+    private DiscordNative.TokenExchangeCallback tokenCallback(boolean isSilentRefresh) {
+        return (result, accessToken, refreshToken, tokenType, expiresIn, scopes, userData) -> {
             String access = null;
+            String refresh = null;
             try {
                 access = Handles.take(lib, accessToken);
-                Handles.take(lib, refreshToken); // not kept in this test: memory only, approve again next time
+                refresh = Handles.take(lib, refreshToken);
                 Handles.take(lib, scopes);
                 String error = resultError(result);
                 if (error != null) {
+                    if (isSilentRefresh) {
+                        // Saved sign-in expired or was revoked in Discord: forget it.
+                        tokenStore.delete();
+                        if (silent) {
+                            // At game start: never pop up an approval prompt by surprise.
+                            set(Phase.NOT_STARTED, "Your saved Discord sign-in expired. Sign in again to see friends.");
+                        } else {
+                            authorize();
+                        }
+                        return;
+                    }
                     fail("Token exchange failed: " + error, null);
                     return;
+                }
+                if (!refresh.isEmpty() && !tokenStore.save(refresh) && TokenStore.supported()) {
+                    LOG.warn("Discord sign-in works but couldn't be saved; you'll be asked again next launch");
                 }
                 useToken(access);
             } catch (Throwable t) {
                 fail("Token callback failed", t);
             } finally {
                 access = null;
+                refresh = null;
             }
         };
-        keepAlive.add(cb);
-        lib.Discord_Client_GetToken(client, APPLICATION_ID, Handles.in(code), Handles.in(verifier),
-                Handles.in(redirectUri), cb, NO_FREE, Pointer.NULL);
     }
 
     private void useToken(String accessToken) {

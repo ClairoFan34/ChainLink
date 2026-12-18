@@ -94,6 +94,8 @@ public interface DiscordNative extends Library {
     void Discord_Client_Authorize(Pointer self, Pointer args, AuthorizationCallback cb, FreeFn free, Pointer userData);
     void Discord_Client_GetToken(Pointer self, long applicationId, DString.ByValue code, DString.ByValue codeVerifier,
                                  DString.ByValue redirectUri, TokenExchangeCallback cb, FreeFn free, Pointer userData);
+    void Discord_Client_RefreshToken(Pointer self, long applicationId, DString.ByValue refreshToken,
+                                     TokenExchangeCallback cb, FreeFn free, Pointer userData);
     void Discord_Client_UpdateToken(Pointer self, int tokenType, DString.ByValue token, UpdateTokenCallback cb,
                                     FreeFn free, Pointer userData);
     void Discord_Client_Connect(Pointer self);

@@ -69,6 +69,7 @@ public final class ChainLinkClient {
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
+        DiscordSession.get().startSilentlyIfSignedIn();
         DiscordSession.get().tick();
         if (++tickCounter < CHECK_EVERY_TICKS) return;
         tickCounter = 0;
@@ -188,6 +189,11 @@ public final class ChainLinkClient {
                             ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.fixed.commands")));
                             return 1;
                         })))
+                .then(Commands.literal("signout").executes(ctx -> {
+                    DiscordSession.get().signOut();
+                    ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.discord.signed_out")));
+                    return 1;
+                }))
                 .then(Commands.literal("discordtest").executes(ctx -> {
                     // Open next tick: the chat screen closes itself after a command runs.
                     Minecraft mc = Minecraft.getInstance();
