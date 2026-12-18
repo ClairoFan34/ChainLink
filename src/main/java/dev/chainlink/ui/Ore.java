@@ -37,6 +37,34 @@ public final class Ore {
         g.fill(0, 0, width, height, inWorld ? 0x66000000 : 0xFF262728);
     }
 
+    public static final int NAV_BG = 0xFF3C3D3F;
+
+    /**
+     * A small chain icon, 18x7: a link seen face-on, a link turned along the depth axis (seen edge-on, so it
+     * looks like a bar threaded through both), and another face-on link.
+     */
+    public static void chainIcon(GuiGraphics g, int x, int y) {
+        int metal = 0xFFC9CBCE, shade = 0xFF8A8C90, hi = 0xFFF4F5F6;
+        // left link, face-on
+        ring(g, x, y, metal, shade);
+        // middle link, turned 90 degrees: a bar with a light top edge
+        g.fill(x + 6, y + 2, x + 12, y + 5, shade);
+        g.fill(x + 6, y + 2, x + 12, y + 3, hi);
+        // right link, face-on
+        ring(g, x + 10, y, metal, shade);
+    }
+
+    private static void ring(GuiGraphics g, int x, int y, int c, int dark) {
+        g.fill(x + 2, y, x + 6, y + 1, c);          // top
+        g.fill(x + 1, y + 1, x + 2, y + 2, c);
+        g.fill(x + 6, y + 1, x + 7, y + 2, c);
+        g.fill(x, y + 2, x + 1, y + 5, c);          // left side
+        g.fill(x + 7, y + 2, x + 8, y + 5, c);      // right side
+        g.fill(x + 1, y + 5, x + 2, y + 6, dark);
+        g.fill(x + 6, y + 5, x + 7, y + 6, dark);
+        g.fill(x + 2, y + 6, x + 6, y + 7, dark);   // bottom, in shade
+    }
+
     public static void panel(GuiGraphics g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, BLACK);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, PANEL);
