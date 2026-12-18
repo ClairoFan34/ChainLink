@@ -98,39 +98,8 @@ public final class FriendsScreen extends Screen {
     }
 
     private void drawNav(GuiGraphics g, int mx, int my) {
-        g.fill(0, 0, width, NAV, Ore.NAV_BG);
-        g.fill(0, NAV - 1, width, NAV, Ore.BLACK);
-        // Icon and underlined title
-        Ore.chainIcon(g, 6, 2);
-        Component title = Component.literal("Chain Link").withStyle(net.minecraft.ChatFormatting.UNDERLINE);
-        g.drawString(font, title, 30, 7, Ore.WHITE, false);
-        int x = 30 + font.width(title) + 10;
-        g.fill(x, 4, x + 1, NAV - 4, 0xFF5A5B5C); // divider between the title and the tabs
-        x += 8;
-        // Tabs, each in its own box
-        x = tab(g, mx, my, x, Component.translatable("chainlink.tab.friends"), true, true, () -> {});
-        boolean canHost = minecraft.getSingleplayerServer() != null;
-        tab(g, mx, my, x + 4, Component.translatable("chainlink.tab.world"), false, canHost,
-                () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
-
-        String me = DiscordSession.get().selfName();
-        int closeX = width - 22;
-        if (!me.isEmpty()) {
-            String label = "Discord: " + me;
-            g.drawString(font, label, closeX - 8 - font.width(label), 7, Ore.MUTED, false);
-        }
-        button(g, mx, my, closeX, 3, 18, 16, Component.literal("x"), Ore.Style.LIGHT, true, this::onClose);
-    }
-
-    /** Draws one tab as a separate box and returns its right edge. */
-    private int tab(GuiGraphics g, int mx, int my, int x, Component label, boolean selected, boolean enabled, Runnable action) {
-        int w = font.width(label) + 16, y = 3, h = NAV - 6;
-        boolean hover = enabled && !selected && Ore.inside(mx, my, x, y, w, h);
-        Ore.box(g, x, y, w, h, selected ? Ore.PANEL : hover ? 0xFF4A4B4D : 0xFF2E2F30);
-        if (selected) g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, Ore.GREEN);
-        g.drawString(font, label, x + 8, y + (h - 8) / 2, enabled ? (selected ? Ore.WHITE : Ore.MUTED) : 0xFF6D6E6F, false);
-        if (enabled && !selected) hits.add(new Hit(x, y, w, h, action));
-        return x + w;
+        ChainLinkNav.draw(g, font, width, mx, my, ChainLinkNav.Tab.FRIENDS, parent,
+                (x, y, w, h, action) -> hits.add(new Hit(x, y, w, h, action)), this::onClose);
     }
 
     private void drawSignIn(GuiGraphics g, int mx, int my, int x, int y, int w, DiscordSession s) {
@@ -263,11 +232,11 @@ public final class FriendsScreen extends Screen {
             int by = y + h - 26;
             if (!server.isPublished()) {
                 button(g, mx, my, x + 8, by, SIDE - 16, 20, Component.translatable("chainlink.world.open_button"), Ore.Style.GREEN,
-                        true, () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
+                        true, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
             } else {
                 int half = (SIDE - 20) / 2;
                 button(g, mx, my, x + 8, by, half, 20, Component.translatable("chainlink.friends.invite"), Ore.Style.GREEN,
-                        open, () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
+                        open, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
                 button(g, mx, my, x + 12 + half, by, half, 20, Component.translatable("chainlink.button.copy_short"), Ore.Style.LIGHT,
                         open && warnings.stream().noneMatch(SafetyCheck.Warning::blocksSharing), () -> {
                             ChainLinkClient.CopyResult r = ChainLinkClient.copyLink();

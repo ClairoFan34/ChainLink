@@ -53,8 +53,10 @@ public final class HostingScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float partialTick) {
         hits.clear();
         Ore.background(g, width, height);
-        int w = Math.min(380, width - 20), x = (width - w) / 2, y = 10;
-        int h = height - 20;
+        ChainLinkNav.draw(g, font, width, mx, my, ChainLinkNav.Tab.WORLD, parent,
+                (hx, hy, hw, hh, action) -> hits.add(new Hit(hx, hy, hw, hh, action)), this::onClose);
+        int w = Math.min(380, width - 20), x = (width - w) / 2, y = ChainLinkNav.HEIGHT + 8;
+        int h = height - y - 8;
         Ore.panel(g, x, y, w, h);
         int ix = x + PAD, iw = w - PAD * 2, cy = y + PAD;
 
@@ -81,7 +83,7 @@ public final class HostingScreen extends Screen {
                     true, this::confirmClose);
         } else {
             button(g, mx, my, ix + iw - bw, cy, bw, 18, Component.translatable("chainlink.world.open_button"),
-                    Ore.Style.GREEN, true, () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
+                    Ore.Style.GREEN, true, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
         }
         cy += 24;
 
@@ -150,7 +152,7 @@ public final class HostingScreen extends Screen {
         Component heading = Component.translatable("chainlink.host.allowed", guests).withStyle(ChatFormatting.UNDERLINE);
         g.drawString(font, heading, ix, cy + 4, Ore.WHITE, false);
         button(g, mx, my, ix + iw - 84, cy, 84, 16, Component.translatable("chainlink.host.add_friend"), Ore.Style.LIGHT, true,
-                () -> minecraft.setScreen(new FriendsScreen(this)));
+                () -> minecraft.setScreen(new FriendsScreen(parent)));
         button(g, mx, my, ix + iw - 84 - 4 - 80, cy, 80, 16, Component.translatable("chainlink.host.add_name"),
                 Ore.Style.DARK, true, () -> minecraft.setScreen(new AllowListScreen(this)));
         cy += 20;

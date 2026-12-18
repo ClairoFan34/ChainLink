@@ -54,8 +54,11 @@ public final class OpenToFriendsScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         hits.clear();
         super.render(g, mx, my, pt);
-        int w = Math.min(width - 16, 460), h = Math.min(height - 16, 280);
-        int x = (width - w) / 2, y = (height - h) / 2;
+        ChainLinkNav.draw(g, font, width, mx, my, ChainLinkNav.Tab.WORLD, parent,
+                (hx, hy, hw, hh, action) -> hits.add(new Hit(hx, hy, hw, hh, action)), this::onClose);
+        int top = ChainLinkNav.HEIGHT + 8;
+        int w = Math.min(width - 16, 460), h = Math.min(height - top - 8, 280);
+        int x = (width - w) / 2, y = top + (height - top - 8 - h) / 2;
         Ore.panel(g, x, y, w, h);
         IntegratedServer server = minecraft.getSingleplayerServer();
         String world = server == null ? "your world" : server.getWorldData().getLevelName();
