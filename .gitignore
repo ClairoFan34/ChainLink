@@ -1,0 +1,14 @@
+.gradle/
+build/
+core/build/
+run/
+runs/
+out/
+.idea/
+*.iml
+.vscode/
+bin/
+# Never commit secrets (webhook URLs, Discord tokens) or local settings.
+*.env
+secrets/
+local.properties

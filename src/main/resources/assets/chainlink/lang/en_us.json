@@ -1,0 +1,8 @@
+{
+  "chainlink.button.copy": "Copy join link",
+  "chainlink.button.copied": "Copied!",
+  "chainlink.link.copied": "Join link copied to clipboard.",
+  "chainlink.link.none": "Your world isn't open to friends yet. Use Open to LAN first.",
+  "chainlink.status.open": "Your world is open at %s (e4mc tunnel: %s). Click it to copy.",
+  "chainlink.status.closed": "Your world isn't open to friends (e4mc tunnel: %s)."
+}
