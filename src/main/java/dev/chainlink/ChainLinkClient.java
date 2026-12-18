@@ -3,6 +3,8 @@ package dev.chainlink;
 import com.mojang.brigadier.CommandDispatcher;
 import dev.chainlink.core.link.HostLink;
 import dev.chainlink.core.link.JoinAddress;
+import dev.chainlink.discord.DiscordSession;
+import dev.chainlink.discord.DiscordTestScreen;
 import dev.chainlink.e4mc.E4mcBridge;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -53,6 +55,7 @@ public final class ChainLinkClient {
     }
 
     private static void onClientTick(ClientTickEvent.Post event) {
+        DiscordSession.get().tick();
         if (!LINK.current().isOpen() || ++tickCounter < LIVENESS_CHECK_TICKS) return;
         tickCounter = 0;
         try {
@@ -87,6 +90,15 @@ public final class ChainLinkClient {
         d.register(Commands.literal("chainlink")
                 .executes(ctx -> status(ctx.getSource()))
                 .then(Commands.literal("status").executes(ctx -> status(ctx.getSource())))
+                .then(Commands.literal("discordtest").executes(ctx -> {
+                    // Open next tick: the chat screen closes itself after a command runs.
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.tell(() -> {
+                        mc.setScreen(new DiscordTestScreen());
+                        DiscordSession.get().start();
+                    });
+                    return 1;
+                }))
                 .then(Commands.literal("copy").executes(ctx -> {
                     if (copyLink()) {
                         ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.link.copied")));
