@@ -41,7 +41,7 @@ public final class DiscordTestScreen extends Screen {
 
         List<DiscordSession.Friend> friends = s.friends();
         int y = 52;
-        for (int i = scroll; i < Math.min(friends.size(), scroll + ROWS) && y < height - 36; i++, y += 11) {
+        for (int i = scroll; i < Math.min(friends.size(), scroll + ROWS) && y < height - 52; i++, y += 11) {
             DiscordSession.Friend f = friends.get(i);
             int color = f.online() ? 0x55FF55 : 0x777777;
             String label = (f.online() ? "● " : "○ ") + f.name() + (f.name().equals(f.username()) ? "" : "  (" + f.username() + ")");
