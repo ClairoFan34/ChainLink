@@ -54,6 +54,8 @@ public final class Social {
     private final InviteBook<Memory> invites = new InviteBook<>(this::dropInvite);
     /** Minecraft names the host typed for friends without Chain Link. Memory only, this session only. */
     private final Map<Long, String> typedNames = new HashMap<>();
+    /** Friends seen running Chain Link since the game started. Memory only. */
+    private final java.util.Set<Long> seenWithChainLink = new java.util.HashSet<>();
 
     private String partyId;
     private String lastPresenceSignature = "";
@@ -181,14 +183,16 @@ public final class Social {
 
     // ---- friends ----
 
-    /** Friends with presence, refreshed at most twice a second. */
+    /** Friends who use Chain Link (see {@link FriendView#chainLinkOnly}), refreshed at most twice a second. */
     public List<FriendView.Friend> friends() {
         if (!ready()) return List.of();
         long now = System.currentTimeMillis();
         if (now - cachedAt < 500) return cachedFriends;
         cachedAt = now;
         try {
-            cachedFriends = readFriends();
+            List<FriendView.Friend> all = readFriends();
+            for (FriendView.Friend f : all) if (f.hasChainLink()) seenWithChainLink.add(f.discordId());
+            cachedFriends = FriendView.chainLinkOnly(all, seenWithChainLink);
         } catch (Throwable t) {
             LOG.debug("Reading friends failed", t);
         }

@@ -44,4 +44,15 @@ class FriendViewTest {
         assertEquals("Sam", g.get(0).friends().get(0).displayName());
         assertTrue(FriendView.group(List.of(withName), "nobody").isEmpty());
     }
+
+    @Test
+    void chainLinkOnlyKeepsRunningSeenAndInviting() {
+        List<Friend> all = List.of(
+                f(1, "runs", true, Presence.Where.MENUS, false),
+                f(2, "seen", false, null, false),
+                f(3, "invites", true, null, true),
+                f(4, "never", true, null, false));
+        assertEquals(List.of(1L, 2L, 3L),
+                FriendView.chainLinkOnly(all, java.util.Set.of(2L)).stream().map(Friend::discordId).toList());
+    }
 }

@@ -268,8 +268,8 @@ public final class FriendsScreen extends Screen {
         return switch (f.section()) {
             case PLAYING -> f.where().map(w -> w.text).orElse("Playing") + mc;
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
-            case ONLINE -> f.minecraftName().map(n -> "Minecraft name: " + n).orElse("Doesn't have Chain Link");
-            case OFFLINE -> "Offline";
+            case ONLINE -> "Closed Minecraft" + mc;
+            case OFFLINE -> "Offline" + mc;
         };
     }
 

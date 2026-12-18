@@ -37,6 +37,17 @@ public final class FriendView {
 
     private FriendView() {}
 
+    /**
+     * Only friends who use Chain Link: running it now, seen running it earlier this session (so they don't vanish
+     * the moment they close the game), or who have invited us. Discord can't tell us who has Chain Link while it's
+     * closed, and we don't save friend data to disk, so friends only appear once seen this session.
+     */
+    public static List<Friend> chainLinkOnly(List<Friend> friends, java.util.Set<Long> seenThisSession) {
+        return friends.stream()
+                .filter(f -> f.hasChainLink() || f.hasInvite() || seenThisSession.contains(f.discordId()))
+                .toList();
+    }
+
     /** Groups in display order, empty groups left out. Invites first, then by name, within a group. */
     public static List<Group> group(List<Friend> friends, String search) {
         String q = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
