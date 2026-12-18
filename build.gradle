@@ -71,3 +71,13 @@ neoForge.ideSyncTask generateModMetadata
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 tasks.named('check') { dependsOn ':core:test' }
+
+// Release builds can carry Discord's Social SDK library inside the jar, as Discord's terms allow
+// ("as integrated into your Application"). The DLL is never committed: pass its path when building, e.g.
+//   gradlew build -PdiscordSdkDll="D:/path/to/discord_partner_sdk.dll"
+tasks.named('jar') {
+    def dll = project.findProperty('discordSdkDll')
+    if (dll) {
+        from(file(dll)) { into 'chainlink/natives/windows-x64' }
+    }
+}

@@ -154,10 +154,38 @@ public final class DiscordSession {
     private static DiscordNative load() {
         Path gameDir = Minecraft.getInstance().gameDirectory.toPath();
         Path natives = gameDir.resolve("chainlink").resolve("natives");
+        unpackBundledLibrary(natives);
         if (Files.isDirectory(natives)) NativeLibrary.addSearchPath(LIB_NAME, natives.toAbsolutePath().toString());
         String override = System.getProperty("chainlink.discordSdkDir");
         if (override != null && !override.isBlank()) NativeLibrary.addSearchPath(LIB_NAME, override);
         return Native.load(LIB_NAME, DiscordNative.class);
+    }
+
+    /** Where release builds carry Discord's library, inside the mod jar (Discord's terms: shipped as part of the app). */
+    private static final String BUNDLED = "/chainlink/natives/windows-x64/discord_partner_sdk.dll";
+
+    /**
+     * Copies the library bundled in the mod jar into the natives folder, since Windows can only load a DLL from a
+     * file. Skipped when a copy is already there (a newer one the player put in wins), on other systems, and in
+     * builds without the library.
+     */
+    private static void unpackBundledLibrary(Path natives) {
+        try {
+            if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return;
+            Path target = natives.resolve("discord_partner_sdk.dll");
+            if (Files.exists(target)) return;
+            try (var in = DiscordSession.class.getResourceAsStream(BUNDLED)) {
+                if (in == null) return;
+                Files.createDirectories(natives);
+                Path tmp = natives.resolve("discord_partner_sdk.dll.part");
+                Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                LOG.info("Unpacked Discord's library for Chain Link");
+            }
+        } catch (Throwable t) {
+            LOG.warn("Couldn't unpack Discord's library (Discord features stay off): {}", t.toString());
+        }
     }
 
     private static String describeLoadError(Throwable t) {

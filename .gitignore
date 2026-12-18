@@ -12,3 +12,8 @@ bin/
 *.env
 secrets/
 local.properties
+# Discord SDK binaries: ship only inside release jars, never in the repo.
+*.dll
+*.dylib
+*.so
+discord_social_sdk/
