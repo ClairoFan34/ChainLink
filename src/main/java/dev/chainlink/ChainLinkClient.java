@@ -8,6 +8,15 @@ import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.discord.DiscordSession;
 import dev.chainlink.discord.DiscordTestScreen;
 import dev.chainlink.discord.Social;
+import dev.chainlink.ui.FriendsScreen;
+import dev.chainlink.ui.OpenToFriendsScreen;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import org.lwjgl.glfw.GLFW;
 import dev.chainlink.e4mc.E4mcBridge;
 import dev.chainlink.host.AllowListScreen;
 import dev.chainlink.host.HostSafety;
@@ -44,7 +53,14 @@ public final class ChainLinkClient {
     private static int tickCounter;
     private static List<SafetyCheck.Warning> lastWarnings = List.of();
 
+    public static final KeyMapping FRIENDS_KEY = new KeyMapping("key.chainlink.friends", KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.chainlink");
+
     private ChainLinkClient() {}
+
+    static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(FRIENDS_KEY);
+    }
 
     static void init() {
         LINK.addListener(s -> {
@@ -75,9 +91,18 @@ public final class ChainLinkClient {
     private static void onClientTick(ClientTickEvent.Post event) {
         DiscordSession.get().startSilentlyIfSignedIn();
         DiscordSession.get().tick();
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            while (FRIENDS_KEY.consumeClick()) {
+                if (mc.screen == null) mc.setScreen(new FriendsScreen(null));
+            }
+        } catch (Throwable t) {
+            LOG.debug("Friends key failed (ignored)", t);
+        }
         if (++tickCounter < CHECK_EVERY_TICKS) return;
         tickCounter = 0;
         Social.get().tick();
+        OpenToFriendsScreen.PendingInvites.tick();
         try {
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = mc.getSingleplayerServer() != null && mc.getSingleplayerServer().isPublished();
@@ -233,9 +258,28 @@ public final class ChainLinkClient {
     // ---- pause menu ----
 
     private static void onScreenInit(ScreenEvent.Init.Post event) {
+        try {
+            var screen0 = event.getScreen();
+            if (screen0 instanceof TitleScreen || screen0 instanceof JoinMultiplayerScreen) {
+                int invites = Social.get().invites().size();
+                Component label = screen0 instanceof JoinMultiplayerScreen
+                        ? Component.translatable("chainlink.button.friends_worlds", invites)
+                        : invites > 0 ? Component.translatable("chainlink.button.friends_count", invites)
+                        : Component.translatable("chainlink.button.friends");
+                int bw = Math.max(100, Minecraft.getInstance().font.width(label) + 16);
+                event.addListener(Button.builder(label, b -> Minecraft.getInstance().setScreen(new FriendsScreen(screen0)))
+                        .bounds(6, 6, bw, 20).build());
+                return;
+            }
+        } catch (Throwable t) {
+            LOG.debug("Could not add Friends button (ignored)", t);
+        }
         if (!(event.getScreen() instanceof PauseScreen screen)) return;
         try {
             Minecraft mc = Minecraft.getInstance();
+            event.addListener(Button.builder(Component.translatable("chainlink.button.friends"),
+                            b -> mc.setScreen(new FriendsScreen(screen)))
+                    .bounds(6, 6, 100, 20).build());
             if (mc.getSingleplayerServer() == null || !mc.getSingleplayerServer().isPublished()) return;
             if (LINK.current().isOpen()) {
                 boolean allowed = HostSafety.sharingAllowed();

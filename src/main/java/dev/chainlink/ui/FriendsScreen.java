@@ -1,0 +1,312 @@
+package dev.chainlink.ui;
+
+import com.sun.jna.Memory;
+import dev.chainlink.ChainLinkClient;
+import dev.chainlink.core.safety.SafetyCheck;
+import dev.chainlink.core.social.FriendView;
+import dev.chainlink.core.social.InviteBook;
+import dev.chainlink.core.social.Presence;
+import dev.chainlink.discord.DiscordSession;
+import dev.chainlink.discord.Social;
+import dev.chainlink.host.HostSafety;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * The friends list: Discord friends grouped into Playing, In Minecraft, Online and Offline, with Join buttons
+ * for open invites and Invite buttons while you host. Drawn in the Ore UI style. All data is in memory.
+ */
+public final class FriendsScreen extends Screen {
+    private static final int NAV = 22, ROW = 28, HEADER = 14, SIDE = 150, PAD = 8;
+    /** Friends invited while this game runs, so rows can say "Invited". Memory only. */
+    static final Set<Long> INVITED = new HashSet<>();
+
+    private final Screen parent;
+    private EditBox search;
+    private int scroll;
+    private Component status = Component.empty();
+    private final List<Hit> hits = new ArrayList<>();
+
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    public FriendsScreen(Screen parent) {
+        super(Component.translatable("chainlink.friends.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    protected void init() {
+        String typed = search == null ? "" : search.getValue();
+        search = new EditBox(font, PAD + 4, NAV + PAD + 4, listWidth() - 8, 16, Component.translatable("chainlink.friends.search"));
+        search.setHint(Component.translatable("chainlink.friends.search"));
+        search.setValue(typed);
+        search.setResponder(s -> scroll = 0);
+        addRenderableWidget(search);
+    }
+
+    private int listWidth() {
+        return width - SIDE - PAD * 3;
+    }
+
+    // ---- rendering ----
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        hits.clear();
+        g.fill(0, 0, width, height, 0xFF3A5A2C);
+        g.fill(0, 0, width, height / 3, 0xFF6F97C7);
+        drawNav(g, mouseX, mouseY);
+
+        int lx = PAD, ly = NAV + PAD, lw = listWidth(), lh = height - ly - PAD;
+        Ore.panel(g, lx, ly, lw, lh);
+        drawSide(g, mouseX, mouseY, lx + lw + PAD, ly);
+
+        DiscordSession session = DiscordSession.get();
+        if (session.phase() != DiscordSession.Phase.READY) {
+            drawSignIn(g, mouseX, mouseY, lx, ly + 28, lw, session);
+        } else {
+            drawList(g, mouseX, mouseY, lx, ly + 26, lw, lh - 26);
+        }
+        super.render(g, mouseX, mouseY, partialTick); // the search box
+        if (!status.getString().isEmpty()) {
+            int w = font.width(status) + 12;
+            Ore.box(g, (width - w) / 2, height - 22, w, 16, Ore.BLACK);
+            g.drawString(font, status, (width - w) / 2 + 6, height - 18, Ore.WHITE, false);
+        }
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // drawn in render()
+    }
+
+    private void drawNav(GuiGraphics g, int mx, int my) {
+        g.fill(0, 0, width, NAV, Ore.BLACK);
+        g.drawString(font, "Chain Link", 8, 7, Ore.WHITE, false);
+        int tx = 8 + font.width("Chain Link") + 14;
+        g.fill(tx - 6, 0, tx + font.width("Friends") + 6, NAV, Ore.PANEL);
+        g.fill(tx - 6, NAV - 2, tx + font.width("Friends") + 6, NAV, Ore.GREEN);
+        g.drawString(font, "Friends", tx, 7, Ore.WHITE, false);
+        String me = DiscordSession.get().selfName();
+        int closeX = width - 22;
+        if (!me.isEmpty()) {
+            String label = "Discord: " + me;
+            g.drawString(font, label, closeX - 8 - font.width(label), 7, Ore.MUTED, false);
+        }
+        button(g, mx, my, closeX, 3, 18, 16, Component.literal("x"), Ore.Style.LIGHT, true, this::onClose);
+    }
+
+    private void drawSignIn(GuiGraphics g, int mx, int my, int x, int y, int w, DiscordSession s) {
+        List<Component> lines = new ArrayList<>();
+        switch (s.phase()) {
+            case NOT_STARTED -> lines.add(Component.translatable("chainlink.friends.signin.why"));
+            case FAILED -> lines.add(Component.literal(s.detail()));
+            default -> lines.add(Component.literal(s.detail()));
+        }
+        int cy = y + 20;
+        for (Component line : lines) {
+            for (var seq : font.split(line, w - 24)) {
+                g.drawString(font, seq, x + 12, cy, Ore.MUTED, false);
+                cy += 10;
+            }
+        }
+        boolean busy = s.phase() != DiscordSession.Phase.NOT_STARTED && s.phase() != DiscordSession.Phase.FAILED;
+        button(g, mx, my, x + 12, cy + 8, 140, 20, Component.translatable("chainlink.friends.signin"), Ore.Style.GREEN,
+                !busy, () -> DiscordSession.get().start());
+    }
+
+    private void drawList(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
+        Social social = Social.get();
+        boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
+        List<FriendView.Group> groups = FriendView.group(social.friends(), search.getValue());
+
+        int total = 0;
+        for (FriendView.Group grp : groups) total += HEADER + grp.friends().size() * ROW;
+        scroll = Math.max(0, Math.min(scroll, Math.max(0, total - h)));
+
+        g.enableScissor(x + 1, y, x + w - 1, y + h);
+        int cy = y - scroll;
+        if (groups.isEmpty()) {
+            g.drawString(font, Component.translatable("chainlink.friends.empty"), x + 10, cy + 8, Ore.MUTED, false);
+        }
+        for (FriendView.Group grp : groups) {
+            if (cy + HEADER > y && cy < y + h) {
+                g.drawString(font, sectionLabel(grp.section()) + " · " + grp.friends().size(), x + 10, cy + 4, Ore.MUTED, false);
+            }
+            cy += HEADER;
+            for (FriendView.Friend f : grp.friends()) {
+                if (cy + ROW > y && cy < y + h) drawRow(g, mx, my, x, cy, w, f, hosting, y, h);
+                cy += ROW;
+            }
+        }
+        g.disableScissor();
+    }
+
+    private void drawRow(GuiGraphics g, int mx, int my, int x, int y, int w, FriendView.Friend f, boolean hosting,
+                         int clipTop, int clipH) {
+        g.fill(x + 1, y, x + w - 1, y + 1, Ore.ROW_LINE);
+        boolean dim = f.section() == FriendView.Section.OFFLINE;
+        Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), dim);
+        int tx = x + 32;
+        int buttonsW = 64;
+        String name = Ore.fit(font, f.displayName(), w - 32 - buttonsW - 90);
+        g.drawString(font, name, tx, y + 5, dim ? Ore.MUTED : Ore.WHITE, false);
+        int tagX = tx + font.width(name) + 6;
+        boolean needName = hosting && f.minecraftName().isEmpty();
+        if (f.section() == FriendView.Section.PLAYING) {
+            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.playing"), Ore.GREEN, Ore.WHITE);
+        } else if (f.section() == FriendView.Section.IN_MINECRAFT) {
+            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.in_minecraft"), Ore.BLUE, Ore.WHITE);
+        } else if (needName) {
+            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.name_needed"), Ore.AMBER, Ore.BLACK);
+        }
+        g.drawString(font, Ore.fit(font, subtitle(f), w - 32 - buttonsW - 16), tx, y + 16, Ore.MUTED, false);
+
+        int bx = x + w - buttonsW - 8, by = y + 5, bw = buttonsW, bh = 18;
+        boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
+        if (!visible) return;
+        if (f.hasInvite()) {
+            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
+                    () -> Social.get().accept(f.discordId()));
+        } else if (hosting && INVITED.contains(f.discordId())) {
+            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invited"), Ore.Style.DARK, false, () -> {});
+        } else if (hosting && f.minecraftName().isPresent()) {
+            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invite"), Ore.Style.LIGHT, true,
+                    () -> invite(f));
+        } else if (needName) {
+            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
+                    () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
+        }
+    }
+
+    private void drawSide(GuiGraphics g, int mx, int my, int x, int y) {
+        Minecraft mc = Minecraft.getInstance();
+        var server = mc.getSingleplayerServer();
+        int h = 92;
+        Ore.panel(g, x, y, SIDE, h);
+        int cy = y + 8;
+        if (server == null) {
+            g.drawString(font, Component.translatable("chainlink.world.none.title"), x + 8, cy, Ore.WHITE, false);
+            cy += 14;
+            for (var seq : font.split(Component.translatable("chainlink.world.none.body"), SIDE - 16)) {
+                g.drawString(font, seq, x + 8, cy, Ore.MUTED, false);
+                cy += 10;
+            }
+        } else {
+            String world = server.getWorldData().getLevelName();
+            g.drawString(font, Ore.fit(font, world, SIDE - 16), x + 8, cy, Ore.WHITE, false);
+            cy += 14;
+            boolean open = ChainLinkClient.LINK.current().isOpen();
+            List<SafetyCheck.Warning> warnings = HostSafety.warnings();
+            Component line = !server.isPublished() ? Component.translatable("chainlink.world.closed")
+                    : !open ? Component.translatable("chainlink.world.waiting")
+                    : warnings.isEmpty() ? Component.translatable("chainlink.world.open", server.getPlayerCount())
+                    : Component.translatable("chainlink.short." + warnings.get(0).name().toLowerCase(Locale.ROOT));
+            for (var seq : font.split(line, SIDE - 16)) {
+                g.drawString(font, seq, x + 8, cy, warnings.isEmpty() ? Ore.MUTED : Ore.RED, false);
+                cy += 10;
+            }
+            int by = y + h - 26;
+            if (!server.isPublished()) {
+                button(g, mx, my, x + 8, by, SIDE - 16, 20, Component.translatable("chainlink.world.open_button"), Ore.Style.GREEN,
+                        true, () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
+            } else {
+                int half = (SIDE - 20) / 2;
+                button(g, mx, my, x + 8, by, half, 20, Component.translatable("chainlink.friends.invite"), Ore.Style.GREEN,
+                        open, () -> minecraft.setScreen(new OpenToFriendsScreen(this)));
+                button(g, mx, my, x + 12 + half, by, half, 20, Component.translatable("chainlink.button.copy_short"), Ore.Style.LIGHT,
+                        open && warnings.stream().noneMatch(SafetyCheck.Warning::blocksSharing), () -> {
+                            ChainLinkClient.CopyResult r = ChainLinkClient.copyLink();
+                            status = Component.translatable("chainlink.copy." + r.name().toLowerCase(Locale.ROOT));
+                        });
+            }
+        }
+
+        // Invites card
+        int iy = y + h + PAD;
+        List<InviteBook.Invite<Memory>> invites = Social.get().invites();
+        int ih = 24 + Math.max(1, invites.size()) * 24;
+        Ore.panel(g, x, iy, SIDE, ih);
+        g.drawString(font, Component.translatable("chainlink.friends.invites"), x + 8, iy + 8, Ore.MUTED, false);
+        int ry = iy + 22;
+        if (invites.isEmpty()) {
+            g.drawString(font, Component.translatable("chainlink.friends.no_invites"), x + 8, ry + 4, 0xFF8A8C90, false);
+        }
+        for (InviteBook.Invite<Memory> inv : invites) {
+            String from = Social.get().displayName(inv.senderId()).orElse("Friend");
+            Ore.avatar(g, font, x + 8, ry, 18, from, false);
+            g.drawString(font, Ore.fit(font, from, SIDE - 32 - 50), x + 30, ry + 5, Ore.WHITE, false);
+            button(g, mx, my, x + SIDE - 50, ry, 42, 18, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN,
+                    true, () -> Social.get().accept(inv.senderId()));
+            ry += 24;
+        }
+    }
+
+    private void button(GuiGraphics g, int mx, int my, int x, int y, int w, int h, Component label, Ore.Style style,
+                        boolean enabled, Runnable action) {
+        boolean hovered = enabled && Ore.inside(mx, my, x, y, w, h);
+        Ore.button(g, font, x, y, w, h, label, style, hovered, enabled);
+        if (enabled) hits.add(new Hit(x, y, w, h, action));
+    }
+
+    // ---- text ----
+
+    private static String sectionLabel(FriendView.Section s) {
+        return Component.translatable("chainlink.section." + s.name().toLowerCase(Locale.ROOT)).getString();
+    }
+
+    private static String subtitle(FriendView.Friend f) {
+        String mc = f.minecraftName().map(n -> " · " + n).orElse("");
+        return switch (f.section()) {
+            case PLAYING -> f.where().map(w -> w.text).orElse("Playing") + mc;
+            case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
+            case ONLINE -> f.minecraftName().map(n -> "Minecraft name: " + n).orElse("Doesn't have Chain Link");
+            case OFFLINE -> "Offline";
+        };
+    }
+
+    // ---- actions ----
+
+    private void invite(FriendView.Friend f) {
+        status = Component.translatable("chainlink.friends.inviting", f.displayName());
+        Social.get().invite(f.discordId(), result -> {
+            if (result == Social.InviteResult.SENT) INVITED.add(f.discordId());
+            status = Component.translatable("chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT), f.displayName());
+        });
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (button == 0) {
+            for (Hit h : List.copyOf(hits)) {
+                if (Ore.inside(mx, my, h.x(), h.y(), h.w(), h.h())) {
+                    minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                            net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    h.action().run();
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        scroll = Math.max(0, scroll - (int) (dy * 14));
+        return true;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
+    }
+}
