@@ -20,6 +20,15 @@ class InviteBookTest {
     }
 
     @Test
+    void removeReleasesOnlyOnce() {
+        book.put(1, "p1", true, 0, "h1");
+        assertTrue(book.remove(1));
+        assertFalse(book.remove(1));
+        assertTrue(book.from(1).isEmpty());
+        assertEquals(List.of("h1"), released);
+    }
+
+    @Test
     void invalidUpdateRemovesInvite() {
         book.put(1, "p1", true, 0, "h1");
         book.update(1, "p1", false, 5, "h1u");

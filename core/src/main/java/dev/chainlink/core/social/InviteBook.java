@@ -44,6 +44,14 @@ public final class InviteBook<H> {
         put(senderId, partyId, valid, now, handle);
     }
 
+    /** Drops the sender's invite (their world closed). Returns whether there was one. */
+    public synchronized boolean remove(long senderId) {
+        Invite<H> old = bySender.remove(senderId);
+        if (old == null) return false;
+        release.accept(old.handle());
+        return true;
+    }
+
     public synchronized Optional<Invite<H>> from(long senderId) {
         return Optional.ofNullable(bySender.get(senderId));
     }

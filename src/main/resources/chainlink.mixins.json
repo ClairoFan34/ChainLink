@@ -6,6 +6,7 @@
   "client": [
     "ChatComponentMixin",
     "IntegratedServerMixin",
+    "JoinMultiplayerScreenMixin",
     "StoredUserEntryAccessor"
   ],
   "injectors": {

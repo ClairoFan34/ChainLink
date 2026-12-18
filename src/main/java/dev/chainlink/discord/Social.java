@@ -63,6 +63,10 @@ public final class Social {
     private boolean presenceConfirmed;
     private final List<Runnable> afterPresence = new ArrayList<>();
 
+    /** Player counts of friends' open worlds, from their Discord party. Memory only. */
+    private final Map<Long, Integer> hostPlayers = new HashMap<>();
+    private static final long CLOSE_GRACE_MS = 15_000;
+
     private List<FriendView.Friend> cachedFriends = List.of();
     private long cachedAt;
 
@@ -102,6 +106,7 @@ public final class Social {
         if (!ready()) return;
         safely("presence", () -> {
             invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);
+            dropClosedWorlds();
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
             if (hosting && partyId == null) partyId = Presence.newPartyId();
@@ -168,6 +173,45 @@ public final class Social {
             if (partyHandle != null) lib.Discord_ActivityParty_Drop(partyHandle);
             lib.Discord_Activity_Drop(activity);
         }
+    }
+
+    /**
+     * A friend who invited us stopped hosting: drop their invite so the world leaves every list at once, and say so.
+     * Discord also marks the invite invalid when they leave the party; this catches it sooner.
+     */
+    private void dropClosedWorlds() {
+        long now = System.currentTimeMillis();
+        for (InviteBook.Invite<Memory> invite : invites.all()) {
+            if (now - invite.receivedAtMillis() < CLOSE_GRACE_MS) continue; // their presence may lag the invite
+            Optional<FriendView.Friend> host = friend(invite.senderId());
+            // Offline tells us nothing (they may only have closed Discord); Discord invalidates the invite if needed.
+            if (host.isEmpty() || !host.get().online() || host.get().where().orElse(null) == Presence.Where.HOSTING) continue;
+            if (invites.remove(invite.senderId())) {
+                cachedAt = 0;
+                dev.chainlink.ui.OreToast.closed(host.get().displayName());
+            }
+        }
+    }
+
+    /** A friend's world we were invited to and can join now. */
+    public record OpenWorld(long hostId, String hostName, int players) {}
+
+    /** Players in a friend's open world, from their Discord party, or 0 when unknown. */
+    public int players(long friendId) {
+        return hostPlayers.getOrDefault(friendId, 0);
+    }
+
+    /** Worlds we were invited to that are still open, newest first. */
+    public List<OpenWorld> openWorlds() {
+        if (!ready()) return List.of();
+        List<OpenWorld> out = new ArrayList<>();
+        for (InviteBook.Invite<Memory> invite : invites.all()) {
+            long id = invite.senderId();
+            Optional<FriendView.Friend> host = friend(id);
+            String name = host.map(FriendView.Friend::displayName).or(() -> displayName(id)).orElse("A friend");
+            out.add(new OpenWorld(id, name, hostPlayers.getOrDefault(id, 0)));
+        }
+        return out;
     }
 
     /** The world closed: stop advertising it right away. Invites we sent become invalid on Discord's side. */
@@ -252,12 +296,30 @@ public final class Social {
             try {
                 where = Optional.of(Presence.where(optString(activity, true)));
                 mcName = Presence.minecraftName(optString(activity, false));
+                readPartySize(id, activity);
             } finally {
                 lib.Discord_Activity_Drop(activity);
             }
         }
         if (mcName.isEmpty() && typedNames.containsKey(id)) mcName = Optional.of(typedNames.get(id));
         return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent(), link);
+    }
+
+    private void readPartySize(long id, Memory activity) {
+        Memory party = Handles.newHandle();
+        try {
+            if (lib.Discord_Activity_Party(activity, party) == 0) {
+                hostPlayers.remove(id);
+                return;
+            }
+            try {
+                hostPlayers.put(id, lib.Discord_ActivityParty_CurrentSize(party));
+            } finally {
+                lib.Discord_ActivityParty_Drop(party);
+            }
+        } catch (Throwable t) {
+            hostPlayers.remove(id); // the count is a nice-to-have
+        }
     }
 
     private String optString(Memory activity, boolean state) {
@@ -347,8 +409,22 @@ public final class Social {
                 done.accept(error == null ? InviteResult.SENT : InviteResult.FAILED);
             });
             keepAlive.add(cb);
-            lib.Discord_Client_SendActivityInvite(client, discordId, Handles.in("Join my Minecraft world"), cb, NO_FREE, Pointer.NULL);
+            lib.Discord_Client_SendActivityInvite(client, discordId, Handles.in(inviteText()), cb, NO_FREE, Pointer.NULL);
         });
+    }
+
+    /** The text Discord shows with the invite, e.g. "Join me in Skyblock (Chain Link)". */
+    private static String inviteText() {
+        String world = "";
+        try {
+            IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) world = server.getWorldData().getLevelName();
+        } catch (Throwable ignored) {
+            // fall back to the plain text
+        }
+        world = world == null ? "" : world.replaceAll("[\\p{Cntrl}]", "").strip();
+        if (world.length() > 48) world = world.substring(0, 48);
+        return world.isEmpty() ? "Join my Minecraft world (Chain Link)" : "Join me in " + world + " (Chain Link)";
     }
 
     // ---- receiving invites ----
@@ -373,10 +449,7 @@ public final class Social {
         cachedAt = 0;
         if (isNew) {
             String who = displayName(sender).orElse("A friend");
-            Minecraft mc = Minecraft.getInstance();
-            SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                    Component.translatable("chainlink.invite.toast.title", who),
-                    Component.translatable("chainlink.invite.toast.body"));
+            dev.chainlink.ui.OreToast.invite(sender, who);
         }
     }
 

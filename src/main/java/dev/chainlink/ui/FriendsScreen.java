@@ -316,7 +316,15 @@ public final class FriendsScreen extends Screen {
     private static String subtitle(FriendView.Friend f) {
         String mc = f.minecraftName().map(n -> " · " + n).orElse("");
         return switch (f.section()) {
-            case PLAYING -> f.where().map(w -> w.text).orElse("Playing") + mc;
+            case PLAYING -> {
+                String text = f.where().map(w -> w.text).orElse("Playing");
+                if (f.where().orElse(null) == Presence.Where.HOSTING) {
+                    int n = Social.get().players(f.discordId());
+                    if (n > 0) text += " · " + n + (n == 1 ? " player" : " players");
+                    if (f.hasInvite()) text += " · you're invited";
+                }
+                yield text + mc;
+            }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
             case ONLINE -> "Closed Minecraft" + mc;
             case OFFLINE -> "Offline" + mc;

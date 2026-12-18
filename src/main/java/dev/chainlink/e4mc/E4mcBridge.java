@@ -114,4 +114,20 @@ public final class E4mcBridge {
             return Tunnel.UNKNOWN;
         }
     }
+
+    /**
+     * Stops e4mc's tunnel with e4mc's own command ({@code /e4mc stop}), as the host would type it. Strangers can
+     * no longer reach the world; the world itself keeps running. Returns false if it couldn't be sent.
+     */
+    public static boolean stopTunnel() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || !hostingOwnPublishedWorld()) return false;
+            mc.player.connection.sendCommand("e4mc stop");
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("Could not ask e4mc to stop: {}", t.toString());
+            return false;
+        }
+    }
 }

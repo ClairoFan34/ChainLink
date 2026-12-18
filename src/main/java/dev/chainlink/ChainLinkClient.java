@@ -9,7 +9,10 @@ import dev.chainlink.discord.DiscordSession;
 import dev.chainlink.discord.DiscordTestScreen;
 import dev.chainlink.discord.Social;
 import dev.chainlink.ui.FriendsScreen;
+import dev.chainlink.ui.FriendWorldEntries;
+import dev.chainlink.ui.HostingScreen;
 import dev.chainlink.ui.OpenToFriendsScreen;
+import dev.chainlink.ui.OreToast;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -56,10 +59,14 @@ public final class ChainLinkClient {
     public static final KeyMapping FRIENDS_KEY = new KeyMapping("key.chainlink.friends", KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.chainlink");
 
+    public static final KeyMapping JOIN_KEY = new KeyMapping("key.chainlink.join", KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.chainlink");
+
     private ChainLinkClient() {}
 
     static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         event.register(FRIENDS_KEY);
+        event.register(JOIN_KEY);
     }
 
     static void init() {
@@ -77,6 +84,7 @@ public final class ChainLinkClient {
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenInit);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenRender);
+        NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenClick);
     }
 
     /** From {@code ChatComponentMixin}. Never throws. */
@@ -96,6 +104,10 @@ public final class ChainLinkClient {
             while (FRIENDS_KEY.consumeClick()) {
                 if (mc.screen == null) mc.setScreen(new FriendsScreen(null));
             }
+            while (JOIN_KEY.consumeClick()) {
+                if (mc.screen == null) OreToast.joinKey();
+            }
+            if (tickCounter % 5 == 0) FriendWorldEntries.tick(mc.screen);
         } catch (Throwable t) {
             LOG.debug("Friends key failed (ignored)", t);
         }
@@ -199,7 +211,7 @@ public final class ChainLinkClient {
                         ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.allow.not_hosting")));
                         return 0;
                     }
-                    mc.tell(() -> mc.setScreen(new AllowListScreen(null)));
+                    mc.tell(() -> mc.setScreen(new HostingScreen(null)));
                     return 1;
                 }))
                 .then(Commands.literal("allow").then(Commands.argument("name", StringArgumentType.word()).executes(ctx -> {
@@ -262,9 +274,7 @@ public final class ChainLinkClient {
             var screen0 = event.getScreen();
             if (screen0 instanceof TitleScreen || screen0 instanceof JoinMultiplayerScreen) {
                 int invites = Social.get().invites().size();
-                Component label = screen0 instanceof JoinMultiplayerScreen
-                        ? Component.translatable("chainlink.button.friends_worlds", invites)
-                        : invites > 0 ? Component.translatable("chainlink.button.friends_count", invites)
+                Component label = invites > 0 ? Component.translatable("chainlink.button.friends_count", invites)
                         : Component.translatable("chainlink.button.friends");
                 int bw = Math.max(100, Minecraft.getInstance().font.width(label) + 16);
                 event.addListener(Button.builder(label, b -> Minecraft.getInstance().setScreen(new FriendsScreen(screen0)))
@@ -280,22 +290,40 @@ public final class ChainLinkClient {
             event.addListener(Button.builder(Component.translatable("chainlink.button.friends"),
                             b -> mc.setScreen(new FriendsScreen(screen)))
                     .bounds(6, 6, 100, 20).build());
-            if (mc.getSingleplayerServer() == null || !mc.getSingleplayerServer().isPublished()) return;
+            if (mc.getSingleplayerServer() == null) return;
+            if (!mc.getSingleplayerServer().isPublished()) {
+                event.addListener(Button.builder(Component.translatable("chainlink.world.open_button"),
+                                b -> mc.setScreen(new OpenToFriendsScreen(screen)))
+                        .bounds(6, screen.height - 26, 140, 20).build());
+                return;
+            }
             if (LINK.current().isOpen()) {
                 boolean allowed = HostSafety.sharingAllowed();
                 Button copy = Button.builder(Component.translatable("chainlink.button.copy"), b ->
                                 b.setMessage(Component.translatable(copyLink() == CopyResult.COPIED
                                         ? "chainlink.button.copied" : "chainlink.copy.blocked_short")))
-                        .bounds(6, screen.height - 26, 120, 20).build();
+                        .bounds(6, screen.height - 26, 140, 20).build();
                 copy.active = allowed;
                 if (!allowed) copy.setTooltip(Tooltip.create(Component.translatable("chainlink.copy.blocked")));
                 event.addListener(copy);
             }
-            event.addListener(Button.builder(Component.translatable("chainlink.button.who"),
-                            b -> mc.setScreen(new AllowListScreen(screen)))
-                    .bounds(6, screen.height - 48, 120, 20).build());
+            var host = mc.getGameProfile();
+            long guests = HostSafety.allowed().stream()
+                    .filter(a -> host == null || !a.id().equals(host.getId())).count();
+            Component hostingLabel = Component.translatable("chainlink.button.hosting", guests);
+            event.addListener(Button.builder(hostingLabel, b -> mc.setScreen(new HostingScreen(screen)))
+                    .bounds(6, screen.height - 48, Math.max(140, mc.font.width(hostingLabel) + 16), 20).build());
         } catch (Throwable t) {
             LOG.debug("Could not add pause menu buttons (ignored)", t);
+        }
+    }
+
+    /** Clicks on a toast's Join button, in any menu. */
+    private static void onScreenClick(ScreenEvent.MouseButtonPressed.Pre event) {
+        try {
+            if (event.getButton() == 0 && OreToast.click(event.getMouseX(), event.getMouseY())) event.setCanceled(true);
+        } catch (Throwable t) {
+            LOG.debug("Toast click failed (ignored)", t);
         }
     }
 

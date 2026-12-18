@@ -154,4 +154,28 @@ public final class HostSafety {
             }
         }));
     }
+
+    /** Players in the world now, by id. Includes the host. */
+    public static java.util.Set<java.util.UUID> online() {
+        java.util.Set<java.util.UUID> ids = new java.util.HashSet<>();
+        try {
+            server().ifPresent(s -> {
+                for (ServerPlayer p : s.getPlayerList().getPlayers()) ids.add(p.getUUID());
+            });
+        } catch (Throwable t) {
+            LOG.debug("Could not list players", t);
+        }
+        return ids;
+    }
+
+    /** Disconnects everyone but the host, e.g. when the host closes the world to friends. Keeps the whitelist. */
+    public static void disconnectGuests() {
+        server().ifPresent(s -> s.execute(() -> {
+            GameProfile host = Minecraft.getInstance().getGameProfile();
+            for (ServerPlayer p : new ArrayList<>(s.getPlayerList().getPlayers())) {
+                if (host != null && p.getUUID().equals(host.getId())) continue;
+                p.connection.disconnect(Component.literal("The host closed this world to friends."));
+            }
+        }));
+    }
 }
