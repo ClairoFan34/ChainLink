@@ -84,10 +84,10 @@ public final class FriendsScreen extends Screen {
             int h = lines.size() * 10 + 6;
             int top = height - 6 - h;
             Ore.box(g, (width - w) / 2, top, w, h, Ore.BLACK);
-            int ly = top + 4;
+            int sy = top + 4;
             for (var l : lines) {
-                g.drawString(font, l, (width - w) / 2 + 6, ly, Ore.WHITE, false);
-                ly += 10;
+                g.drawString(font, l, (width - w) / 2 + 6, sy, Ore.WHITE, false);
+                sy += 10;
             }
         }
     }
