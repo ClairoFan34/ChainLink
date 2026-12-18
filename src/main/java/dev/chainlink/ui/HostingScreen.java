@@ -62,7 +62,7 @@ public final class HostingScreen extends Screen {
         boolean published = minecraft.getSingleplayerServer() != null && minecraft.getSingleplayerServer().isPublished();
         boolean open = published && ChainLinkClient.LINK.current().isOpen();
         List<SafetyCheck.Warning> warnings = HostSafety.warnings();
-        Ore.chainIcon(g, ix, cy + 4);
+        Ore.chainIcon(g, ix, cy);
         String world = worldName();
         Component head = Component.translatable(open ? "chainlink.host.open" : "chainlink.host.not_open",
                 world.isEmpty() ? Component.translatable("chainlink.host.your_world").getString() : world)

@@ -101,7 +101,7 @@ public final class FriendsScreen extends Screen {
         g.fill(0, 0, width, NAV, Ore.NAV_BG);
         g.fill(0, NAV - 1, width, NAV, Ore.BLACK);
         // Icon and underlined title
-        Ore.chainIcon(g, 8, 7);
+        Ore.chainIcon(g, 6, 2);
         Component title = Component.literal("Chain Link").withStyle(net.minecraft.ChatFormatting.UNDERLINE);
         g.drawString(font, title, 30, 7, Ore.WHITE, false);
         int x = 30 + font.width(title) + 10;

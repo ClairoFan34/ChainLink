@@ -99,7 +99,7 @@ public final class FriendWorldEntries {
                            boolean hovering, float partialTick) {
             Font font = Minecraft.getInstance().font;
             int y = top + height / 2 - 4;
-            Ore.chainIcon(g, left + 2, y);
+            Ore.chainIcon(g, left + 2, y - 5);
             Component title = Component.translatable("chainlink.mp.header").withStyle(s -> s.withUnderlined(true));
             g.drawString(font, title, left + 24, y, Ore.WHITE, false);
             if (count > 0) {
