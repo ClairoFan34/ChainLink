@@ -4,7 +4,9 @@
   "package": "dev.chainlink.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "ChatComponentMixin"
+    "ChatComponentMixin",
+    "IntegratedServerMixin",
+    "StoredUserEntryAccessor"
   ],
   "injectors": {
     "defaultRequire": 0

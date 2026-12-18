@@ -1,8 +1,46 @@
 {
   "chainlink.button.copy": "Copy join link",
   "chainlink.button.copied": "Copied!",
-  "chainlink.link.copied": "Join link copied to clipboard.",
-  "chainlink.link.none": "Your world isn't open to friends yet. Use Open to LAN first.",
+  "chainlink.button.who": "Who can join",
+
+  "chainlink.copy.copied": "Join link copied to clipboard.",
+  "chainlink.copy.not_open": "Your world isn't open to friends yet. Use Open to LAN first.",
+  "chainlink.copy.blocked": "Not copied: fix the red warning first, so only people you allow can join.",
+  "chainlink.copy.blocked_short": "Fix warnings first",
+
   "chainlink.status.open": "Your world is open at %s (e4mc tunnel: %s). Click it to copy.",
-  "chainlink.status.closed": "Your world isn't open to friends (e4mc tunnel: %s)."
+  "chainlink.status.blocked": "Your world is open (e4mc tunnel: %s), but the link is held back until the warning below is fixed.",
+  "chainlink.status.closed": "Your world isn't open to friends (e4mc tunnel: %s).",
+
+  "chainlink.open.summary": "Your world is open. Only players on your whitelist can join (%s listed).",
+  "chainlink.action.who": "[Who can join]",
+  "chainlink.action.fix": "[Fix]",
+
+  "chainlink.warn.whitelist_off": "The whitelist is OFF: anyone with the link can join. Chain Link won't share the link until it's on.",
+  "chainlink.warn.commands_for_everyone": "Commands are allowed for EVERYONE (Allow Cheats was on when you opened to LAN). Guests can use /gamemode, /op, /kill and more.",
+  "chainlink.warn.account_checks_off": "Account checks are OFF (offline mode): anyone can pretend to be a player on your whitelist. Chain Link won't share the link. Sign in with a Microsoft account and restart.",
+  "chainlink.short.whitelist_off": "Whitelist is off",
+  "chainlink.short.commands_for_everyone": "Guests can use commands",
+  "chainlink.short.account_checks_off": "Account checks are off",
+
+  "chainlink.fixed.whitelist": "Whitelist turned on. Anyone not on it has been disconnected.",
+  "chainlink.fixed.commands": "Guests can no longer use commands. You keep them only if this world has cheats on.",
+
+  "chainlink.allow.title": "Who can join",
+  "chainlink.allow.subtitle": "Players on your whitelist. It's shared by all your worlds.",
+  "chainlink.allow.name": "Minecraft name",
+  "chainlink.allow.hint": "Minecraft name",
+  "chainlink.allow.add": "Allow",
+  "chainlink.allow.remove": "Remove",
+  "chainlink.allow.you": "You",
+  "chainlink.allow.empty": "Nobody yet. Type a friend's Minecraft name above.",
+  "chainlink.allow.looking": "Looking up %s…",
+  "chainlink.allow.removed": "Removed %s. If they were playing, they've been disconnected.",
+  "chainlink.allow.not_hosting": "Open a singleplayer world first.",
+  "chainlink.allow.result.added": "%s can now join.",
+  "chainlink.allow.result.already_allowed": "%s is already allowed.",
+  "chainlink.allow.result.invalid_name": "\"%s\" isn't a valid Minecraft name (3-16 letters, numbers or _).",
+  "chainlink.allow.result.not_found": "No Minecraft account is called %s.",
+  "chainlink.allow.result.not_hosting": "Open a singleplayer world first.",
+  "chainlink.allow.result.failed": "Couldn't look up %s right now. Check your connection and try again."
 }
