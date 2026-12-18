@@ -279,10 +279,14 @@ public final class FriendsScreen extends Screen {
         // Invites card
         int iy = y + h + PAD;
         List<InviteBook.Invite<Memory>> invites = Social.get().invites();
-        int ih = 24 + Math.max(1, invites.size()) * 24;
+        int ih = 28 + Math.max(1, invites.size()) * 24;
         Ore.panel(g, x, iy, SIDE, ih);
-        g.drawString(font, Component.translatable("chainlink.friends.invites"), x + 8, iy + 8, Ore.MUTED, false);
-        int ry = iy + 22;
+        // Header strip, styled like the top bar: grey background, underlined title
+        g.fill(x + 1, iy + 1, x + SIDE - 1, iy + 17, Ore.NAV_BG);
+        g.fill(x + 1, iy + 17, x + SIDE - 1, iy + 18, Ore.BLACK);
+        g.drawString(font, Component.translatable("chainlink.friends.invites").withStyle(net.minecraft.ChatFormatting.UNDERLINE),
+                x + 8, iy + 5, Ore.WHITE, false);
+        int ry = iy + 24;
         if (invites.isEmpty()) {
             g.drawString(font, Component.translatable("chainlink.friends.no_invites"), x + 8, ry + 4, 0xFF8A8C90, false);
         }
