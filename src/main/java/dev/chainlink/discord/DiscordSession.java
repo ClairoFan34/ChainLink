@@ -161,23 +161,30 @@ public final class DiscordSession {
         return Native.load(LIB_NAME, DiscordNative.class);
     }
 
-    /** Where release builds carry Discord's library, inside the mod jar (Discord's terms: shipped as part of the app). */
-    private static final String BUNDLED = "/chainlink/natives/windows-x64/discord_partner_sdk.dll";
-
     /**
-     * Copies the library bundled in the mod jar into the natives folder, since Windows can only load a DLL from a
-     * file. Skipped when a copy is already there (a newer one the player put in wins), on other systems, and in
-     * builds without the library.
+     * Copies Discord's library, bundled in release jars (Discord's terms: shipped as part of the app), into the
+     * natives folder, since the system can only load it from a file. Skipped when a copy is already there (one the
+     * player put there wins), on systems without a bundled library, and in builds without one.
      */
     private static void unpackBundledLibrary(Path natives) {
         try {
-            if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return;
-            Path target = natives.resolve("discord_partner_sdk.dll");
+            String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+            String resource, file;
+            if (os.contains("win")) {
+                resource = "/chainlink/natives/windows-x64/discord_partner_sdk.dll";
+                file = "discord_partner_sdk.dll";
+            } else if (os.contains("mac")) {
+                resource = "/chainlink/natives/macos/libdiscord_partner_sdk.dylib";
+                file = "libdiscord_partner_sdk.dylib";
+            } else {
+                return;
+            }
+            Path target = natives.resolve(file);
             if (Files.exists(target)) return;
-            try (var in = DiscordSession.class.getResourceAsStream(BUNDLED)) {
+            try (var in = DiscordSession.class.getResourceAsStream(resource)) {
                 if (in == null) return;
                 Files.createDirectories(natives);
-                Path tmp = natives.resolve("discord_partner_sdk.dll.part");
+                Path tmp = natives.resolve(file + ".part");
                 Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                         java.nio.file.StandardCopyOption.ATOMIC_MOVE);
@@ -190,7 +197,7 @@ public final class DiscordSession {
 
     private static String describeLoadError(Throwable t) {
         if (t instanceof UnsatisfiedLinkError) {
-            return "Couldn't load discord_partner_sdk.dll. Put it in <instance>/minecraft/chainlink/natives/.";
+            return "Couldn't load Discord's library (discord_partner_sdk). Put it in <instance>/minecraft/chainlink/natives/.";
         }
         if (t instanceof NoClassDefFoundError) return "JNA isn't available to mods in this setup.";
         return "Discord SDK error: " + t.getClass().getSimpleName();

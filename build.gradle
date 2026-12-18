@@ -80,4 +80,9 @@ tasks.named('jar') {
     if (dll) {
         from(file(dll)) { into 'chainlink/natives/windows-x64' }
     }
+    // macOS: -PdiscordSdkDylib=<path to libdiscord_partner_sdk.dylib>
+    def dylib = project.findProperty('discordSdkDylib')
+    if (dylib) {
+        from(file(dylib)) { into 'chainlink/natives/macos' }
+    }
 }
