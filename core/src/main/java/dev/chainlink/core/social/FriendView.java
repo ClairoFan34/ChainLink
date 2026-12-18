@@ -1,0 +1,56 @@
+package dev.chainlink.core.social;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Sorts Discord friends into the sections of the friends list. Pure data, so it's unit-tested.
+ * Nothing here is ever written to disk.
+ */
+public final class FriendView {
+    public enum Section { PLAYING, IN_MINECRAFT, ONLINE, OFFLINE }
+
+    /**
+     * One friend.
+     *
+     * @param where       where their Chain Link says they are; empty when they aren't running Chain Link
+     * @param minecraftName from their own Chain Link, else a name the host typed this session, else empty
+     * @param hasInvite   whether they've invited us to a world that is still open
+     */
+    public record Friend(long discordId, String displayName, boolean online, Optional<Presence.Where> where,
+                         Optional<String> minecraftName, boolean hasInvite) {
+        public Section section() {
+            if (where.isPresent() && where.get() != Presence.Where.MENUS) return Section.PLAYING;
+            if (where.isPresent()) return Section.IN_MINECRAFT;
+            return online ? Section.ONLINE : Section.OFFLINE;
+        }
+
+        public boolean hasChainLink() {
+            return where.isPresent();
+        }
+    }
+
+    public record Group(Section section, List<Friend> friends) {}
+
+    private FriendView() {}
+
+    /** Groups in display order, empty groups left out. Invites first, then by name, within a group. */
+    public static List<Group> group(List<Friend> friends, String search) {
+        String q = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
+        List<Group> out = new ArrayList<>();
+        for (Section s : Section.values()) {
+            List<Friend> in = friends.stream()
+                    .filter(f -> f.section() == s)
+                    .filter(f -> q.isEmpty() || f.displayName().toLowerCase(Locale.ROOT).contains(q)
+                            || f.minecraftName().map(n -> n.toLowerCase(Locale.ROOT).contains(q)).orElse(false))
+                    .sorted(Comparator.comparing((Friend f) -> !f.hasInvite())
+                            .thenComparing(f -> f.displayName().toLowerCase(Locale.ROOT)))
+                    .toList();
+            if (!in.isEmpty()) out.add(new Group(s, in));
+        }
+        return out;
+    }
+}

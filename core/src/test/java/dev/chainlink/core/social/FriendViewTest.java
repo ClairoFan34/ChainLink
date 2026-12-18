@@ -1,0 +1,47 @@
+package dev.chainlink.core.social;
+
+import dev.chainlink.core.social.FriendView.Friend;
+import dev.chainlink.core.social.FriendView.Section;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FriendViewTest {
+    private static Friend f(long id, String name, boolean online, Presence.Where where, boolean invite) {
+        return new Friend(id, name, online, Optional.ofNullable(where), Optional.empty(), invite);
+    }
+
+    @Test
+    void sectionsFollowPresence() {
+        assertEquals(Section.PLAYING, f(1, "a", true, Presence.Where.HOSTING, false).section());
+        assertEquals(Section.PLAYING, f(1, "a", true, Presence.Where.IN_WORLD, false).section());
+        assertEquals(Section.IN_MINECRAFT, f(1, "a", true, Presence.Where.MENUS, false).section());
+        assertEquals(Section.ONLINE, f(1, "a", true, null, false).section());
+        assertEquals(Section.OFFLINE, f(1, "a", false, null, false).section());
+    }
+
+    @Test
+    void groupsInOrderWithInvitesFirstAndEmptyGroupsSkipped() {
+        List<FriendView.Group> g = FriendView.group(List.of(
+                f(1, "zed", true, Presence.Where.HOSTING, false),
+                f(2, "amy", true, Presence.Where.HOSTING, false),
+                f(3, "bob", true, Presence.Where.HOSTING, true),
+                f(4, "cat", false, null, false)), "");
+        assertEquals(2, g.size());
+        assertEquals(Section.PLAYING, g.get(0).section());
+        assertEquals(List.of("bob", "amy", "zed"), g.get(0).friends().stream().map(Friend::displayName).toList());
+        assertEquals(Section.OFFLINE, g.get(1).section());
+    }
+
+    @Test
+    void searchMatchesDisplayOrMinecraftName() {
+        Friend withName = new Friend(5, "Sam", true, Optional.of(Presence.Where.MENUS), Optional.of("SamTheBuilder"), false);
+        List<FriendView.Group> g = FriendView.group(List.of(withName, f(6, "Pele", true, null, false)), "builder");
+        assertEquals(1, g.size());
+        assertEquals("Sam", g.get(0).friends().get(0).displayName());
+        assertTrue(FriendView.group(List.of(withName), "nobody").isEmpty());
+    }
+}
