@@ -28,6 +28,15 @@ public final class Ore {
 
     private Ore() {}
 
+    /**
+     * Screen background: see-through in a world (a light dim so text stays readable, no blur),
+     * solid in the main menus.
+     */
+    public static void background(GuiGraphics g, int width, int height) {
+        boolean inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
+        g.fill(0, 0, width, height, inWorld ? 0x66000000 : 0xFF262728);
+    }
+
     public static void panel(GuiGraphics g, int x, int y, int w, int h) {
         g.fill(x, y, x + w, y + h, BLACK);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, PANEL);

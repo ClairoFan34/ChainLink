@@ -52,4 +52,9 @@ public final class DiscordTestScreen extends Screen {
                     + " (scroll)", width / 2 - 140, height - 40, 0xAAAAAA);
         }
     }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        dev.chainlink.ui.Ore.background(g, width, height);
+    }
 }

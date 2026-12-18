@@ -62,4 +62,9 @@ public final class NamePromptScreen extends Screen {
     public void onClose() {
         minecraft.setScreen(parent);
     }
+
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        dev.chainlink.ui.Ore.background(g, width, height);
+    }
 }

@@ -62,8 +62,7 @@ public final class FriendsScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         hits.clear();
-        g.fill(0, 0, width, height, 0xFF3A5A2C);
-        g.fill(0, 0, width, height / 3, 0xFF6F97C7);
+        Ore.background(g, width, height);
         drawNav(g, mouseX, mouseY);
 
         int lx = PAD, ly = NAV + PAD, lw = listWidth(), lh = height - ly - PAD;
