@@ -77,9 +77,18 @@ public final class FriendsScreen extends Screen {
         }
         super.render(g, mouseX, mouseY, partialTick); // the search box
         if (!status.getString().isEmpty()) {
-            int w = font.width(status) + 12;
-            Ore.box(g, (width - w) / 2, height - 22, w, 16, Ore.BLACK);
-            g.drawString(font, status, (width - w) / 2 + 6, height - 18, Ore.WHITE, false);
+            var lines = font.split(status, width - 40);
+            int w = 0;
+            for (var l : lines) w = Math.max(w, font.width(l));
+            w += 12;
+            int h = lines.size() * 10 + 6;
+            int top = height - 6 - h;
+            Ore.box(g, (width - w) / 2, top, w, h, Ore.BLACK);
+            int ly = top + 4;
+            for (var l : lines) {
+                g.drawString(font, l, (width - w) / 2 + 6, ly, Ore.WHITE, false);
+                ly += 10;
+            }
         }
     }
 
@@ -135,7 +144,11 @@ public final class FriendsScreen extends Screen {
         g.enableScissor(x + 1, y, x + w - 1, y + h);
         int cy = y - scroll;
         if (groups.isEmpty()) {
-            g.drawString(font, Component.translatable("chainlink.friends.empty"), x + 10, cy + 8, Ore.MUTED, false);
+            int ty = cy + 8;
+            for (var seq : font.split(Component.translatable("chainlink.friends.empty"), w - 20)) {
+                g.drawString(font, seq, x + 10, ty, Ore.MUTED, false);
+                ty += 10;
+            }
         }
         for (FriendView.Group grp : groups) {
             if (cy + HEADER > y && cy < y + h) {
