@@ -37,5 +37,11 @@
   "chainlink.allow.result.not_found": "No Minecraft account is called %s.",
   "chainlink.allow.result.not_hosting": "Open a singleplayer world first.",
   "chainlink.allow.result.failed": "Couldn't look up %s right now. Check your connection and try again.",
-  "chainlink.discord.signed_out": "Signed out of Discord. Your saved sign-in was removed from Windows Credential Manager."
+  "chainlink.discord.signed_out": "Signed out of Discord. Your saved sign-in was removed from Windows Credential Manager.",
+  "chainlink.invite.toast.title": "%s invited you to play",
+  "chainlink.invite.toast.body": "Open Friends (or the multiplayer menu) to join.",
+  "chainlink.invite.failed": "Couldn't accept that invite. The world may have closed.",
+  "chainlink.invite.bad_address": "That invite didn't contain a valid world address.",
+  "chainlink.join.confirm.title": "Join %s?",
+  "chainlink.join.confirm.body": "You'll leave the world you're in now. If it's your own world, it will be saved first."
 }

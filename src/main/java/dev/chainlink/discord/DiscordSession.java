@@ -390,6 +390,7 @@ public final class DiscordSession {
         selfName = me;
         long online = list.stream().filter(Friend::online).count();
         set(Phase.READY, "Signed in. " + list.size() + " friends, " + online + " online.");
+        Social.get().onReady(lib, client);
         LOG.info("Discord test signed in: {} friends, {} online", list.size(), online); // counts only, no names
     }
 

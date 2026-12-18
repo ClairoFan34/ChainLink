@@ -79,6 +79,21 @@ public interface DiscordNative extends Library {
         void invoke(int status, int error, int errorDetail, Pointer userData);
     }
 
+    interface ResultCallback extends Callback { void invoke(Pointer result, Pointer userData); }
+
+    interface AcceptActivityInviteCallback extends Callback {
+        void invoke(Pointer result, DString.ByValue joinSecret, Pointer userData);
+    }
+
+    interface ActivityInviteCallback extends Callback { void invoke(Pointer invite, Pointer userData); }
+
+    interface ActivityJoinCallback extends Callback { void invoke(DString.ByValue joinSecret, Pointer userData); }
+
+    int ACTIVITY_TYPE_PLAYING = 0;
+    int PARTY_PRIVATE = 0;
+    int PLATFORM_DESKTOP = 1;
+    int INVITE_TYPE_JOIN = 1;
+
     // ---- global ----
 
     void Discord_Free(Pointer ptr);
@@ -107,6 +122,52 @@ public interface DiscordNative extends Library {
     void Discord_Client_GetRelationships(Pointer self, HandleSpan returnValue);
     byte Discord_Client_GetCurrentUserV2(Pointer self, Pointer returnValue);
     void Discord_Client_AddLogCallback(Pointer self, LogCallback cb, FreeFn free, Pointer userData, int minSeverity);
+
+    // ---- rich presence and invites ----
+
+    void Discord_Client_UpdateRichPresence(Pointer self, Pointer activity, ResultCallback cb, FreeFn free, Pointer userData);
+    void Discord_Client_ClearRichPresence(Pointer self);
+    void Discord_Client_SendActivityInvite(Pointer self, long userId, DString.ByValue content, ResultCallback cb,
+                                           FreeFn free, Pointer userData);
+    void Discord_Client_AcceptActivityInvite(Pointer self, Pointer invite, AcceptActivityInviteCallback cb,
+                                             FreeFn free, Pointer userData);
+    void Discord_Client_SetActivityInviteCreatedCallback(Pointer self, ActivityInviteCallback cb, FreeFn free, Pointer userData);
+    void Discord_Client_SetActivityInviteUpdatedCallback(Pointer self, ActivityInviteCallback cb, FreeFn free, Pointer userData);
+    void Discord_Client_SetActivityJoinCallback(Pointer self, ActivityJoinCallback cb, FreeFn free, Pointer userData);
+    byte Discord_Client_GetUser(Pointer self, long userId, Pointer returnValue);
+
+    void Discord_Activity_Init(Pointer self);
+    void Discord_Activity_Drop(Pointer self);
+    void Discord_Activity_SetType(Pointer self, int value);
+    void Discord_Activity_SetState(Pointer self, DString value);
+    byte Discord_Activity_State(Pointer self, DString returnValue);
+    void Discord_Activity_SetDetails(Pointer self, DString value);
+    byte Discord_Activity_Details(Pointer self, DString returnValue);
+    void Discord_Activity_SetParty(Pointer self, Pointer value);
+    byte Discord_Activity_Party(Pointer self, Pointer returnValue);
+    void Discord_Activity_SetSecrets(Pointer self, Pointer value);
+    void Discord_Activity_SetSupportedPlatforms(Pointer self, int value);
+
+    void Discord_ActivityParty_Init(Pointer self);
+    void Discord_ActivityParty_Drop(Pointer self);
+    void Discord_ActivityParty_SetId(Pointer self, DString.ByValue value);
+    void Discord_ActivityParty_Id(Pointer self, DString returnValue);
+    void Discord_ActivityParty_SetCurrentSize(Pointer self, int value);
+    void Discord_ActivityParty_SetMaxSize(Pointer self, int value);
+    void Discord_ActivityParty_SetPrivacy(Pointer self, int value);
+
+    void Discord_ActivitySecrets_Init(Pointer self);
+    void Discord_ActivitySecrets_Drop(Pointer self);
+    void Discord_ActivitySecrets_SetJoin(Pointer self, DString.ByValue value);
+
+    void Discord_ActivityInvite_Drop(Pointer self);
+    long Discord_ActivityInvite_SenderId(Pointer self);
+    int Discord_ActivityInvite_Type(Pointer self);
+    long Discord_ActivityInvite_ApplicationId(Pointer self);
+    void Discord_ActivityInvite_PartyId(Pointer self, DString returnValue);
+    byte Discord_ActivityInvite_IsValid(Pointer self);
+
+    byte Discord_UserHandle_GameActivity(Pointer self, Pointer returnValue);
 
     // ---- auth objects ----
 

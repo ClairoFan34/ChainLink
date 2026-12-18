@@ -1,0 +1,463 @@
+package dev.chainlink.discord;
+
+import com.sun.jna.Memory;
+import com.sun.jna.Pointer;
+import dev.chainlink.ChainLinkClient;
+import dev.chainlink.core.link.JoinAddress;
+import dev.chainlink.core.safety.SafetyCheck;
+import dev.chainlink.core.social.FriendView;
+import dev.chainlink.core.social.InviteBook;
+import dev.chainlink.core.social.Presence;
+import dev.chainlink.host.HostSafety;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+/**
+ * Presence, invites and joining, on top of {@link DiscordSession}. Runs on the client thread only (SDK callbacks
+ * fire inside Discord_RunCallbacks, which we call from the client tick).
+ *
+ * <p>Privacy: friend data stays in memory. Friend names are shown in screens and toasts, never in chat or logs
+ * (Minecraft writes chat to latest.log).
+ */
+public final class Social {
+    private static final Logger LOG = LoggerFactory.getLogger("chainlink/social");
+    private static final long INVITE_MAX_AGE_MS = 6 * 3600_000L;
+    private static final long MIN_PRESENCE_INTERVAL_MS = 4000;
+    private static final Social INSTANCE = new Social();
+
+    private static final DiscordNative.FreeFn NO_FREE = userData -> {};
+    private final List<Object> keepAlive = new ArrayList<>();
+
+    private DiscordNative lib;
+    private Memory client;
+    private boolean callbacksRegistered;
+
+    private final InviteBook<Memory> invites = new InviteBook<>(this::dropInvite);
+    /** Minecraft names the host typed for friends without Chain Link. Memory only, this session only. */
+    private final Map<Long, String> typedNames = new HashMap<>();
+
+    private String partyId;
+    private String lastPresenceSignature = "";
+    private long lastPresenceAt;
+    private boolean presenceConfirmed;
+    private final List<Runnable> afterPresence = new ArrayList<>();
+
+    private List<FriendView.Friend> cachedFriends = List.of();
+    private long cachedAt;
+
+    public static Social get() {
+        return INSTANCE;
+    }
+
+    public boolean ready() {
+        return lib != null && client != null && DiscordSession.get().phase() == DiscordSession.Phase.READY;
+    }
+
+    /** From DiscordSession once connected. */
+    void onReady(DiscordNative lib, Memory client) {
+        this.lib = lib;
+        this.client = client;
+        lastPresenceSignature = "";
+        if (callbacksRegistered) return;
+        callbacksRegistered = true;
+        DiscordNative.ActivityInviteCallback created = (invite, ud) -> safely("invite", () -> onInvite(invite, true));
+        DiscordNative.ActivityInviteCallback updated = (invite, ud) -> safely("invite update", () -> onInvite(invite, false));
+        DiscordNative.ActivityJoinCallback join = (secret, ud) -> safely("join", () -> {
+            String text = Handles.take(lib, secret);
+            Minecraft.getInstance().execute(() -> joinBySecret(text, Optional.empty()));
+        });
+        keepAlive.add(created);
+        keepAlive.add(updated);
+        keepAlive.add(join);
+        lib.Discord_Client_SetActivityInviteCreatedCallback(client, created, NO_FREE, Pointer.NULL);
+        lib.Discord_Client_SetActivityInviteUpdatedCallback(client, updated, NO_FREE, Pointer.NULL);
+        lib.Discord_Client_SetActivityJoinCallback(client, join, NO_FREE, Pointer.NULL);
+    }
+
+    // ---- presence ----
+
+    /** Every second from the client tick. Publishes presence when something visible changed. */
+    public void tick() {
+        if (!ready()) return;
+        safely("presence", () -> {
+            invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);
+            Minecraft mc = Minecraft.getInstance();
+            boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
+            if (hosting && partyId == null) partyId = Presence.newPartyId();
+            if (!hosting) partyId = null;
+            Presence.Where where = hosting ? Presence.Where.HOSTING : mc.level != null ? Presence.Where.IN_WORLD : Presence.Where.MENUS;
+            int players = 1, max = 8;
+            IntegratedServer server = mc.getSingleplayerServer();
+            if (hosting && server != null) {
+                players = Math.max(1, server.getPlayerCount());
+                max = Math.max(players + 1, server.getMaxPlayers());
+            }
+            String details = Presence.details(mc.getUser().getName());
+            String address = hosting ? ChainLinkClient.LINK.address().map(JoinAddress::serverAddress).orElse(null) : null;
+            String signature = where + "|" + details + "|" + partyId + "|" + players + "|" + max + "|" + (address != null);
+            long now = System.currentTimeMillis();
+            if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
+            lastPresenceSignature = signature;
+            lastPresenceAt = now;
+            publish(where, details, hosting ? partyId : null, players, max, address);
+        });
+    }
+
+    private void publish(Presence.Where where, String details, String party, int players, int max, String joinSecret) {
+        Memory activity = Handles.newHandle();
+        Memory partyHandle = null;
+        Memory secrets = null;
+        lib.Discord_Activity_Init(activity);
+        try {
+            lib.Discord_Activity_SetType(activity, DiscordNative.ACTIVITY_TYPE_PLAYING);
+            lib.Discord_Activity_SetDetails(activity, Handles.in(details));
+            lib.Discord_Activity_SetState(activity, Handles.in(where.text));
+            if (party != null && joinSecret != null) {
+                partyHandle = Handles.newHandle();
+                lib.Discord_ActivityParty_Init(partyHandle);
+                lib.Discord_ActivityParty_SetId(partyHandle, Handles.in(party));
+                lib.Discord_ActivityParty_SetCurrentSize(partyHandle, players);
+                lib.Discord_ActivityParty_SetMaxSize(partyHandle, max);
+                lib.Discord_ActivityParty_SetPrivacy(partyHandle, DiscordNative.PARTY_PRIVATE);
+                lib.Discord_Activity_SetParty(activity, partyHandle);
+                // The join address is the secret: Discord only gives it to people we invite.
+                secrets = Handles.newHandle();
+                lib.Discord_ActivitySecrets_Init(secrets);
+                lib.Discord_ActivitySecrets_SetJoin(secrets, Handles.in(joinSecret));
+                lib.Discord_Activity_SetSecrets(activity, secrets);
+                lib.Discord_Activity_SetSupportedPlatforms(activity, DiscordNative.PLATFORM_DESKTOP);
+            }
+            presenceConfirmed = false;
+            DiscordNative.ResultCallback cb = (result, ud) -> safely("presence result", () -> {
+                String error = resultError(result);
+                if (error != null) {
+                    LOG.warn("Discord presence update failed: {}", error);
+                    lastPresenceSignature = ""; // retry later
+                    return;
+                }
+                presenceConfirmed = true;
+                List<Runnable> waiting = new ArrayList<>(afterPresence);
+                afterPresence.clear();
+                waiting.forEach(Runnable::run);
+            });
+            keepAlive.add(cb);
+            lib.Discord_Client_UpdateRichPresence(client, activity, cb, NO_FREE, Pointer.NULL);
+        } finally {
+            if (secrets != null) lib.Discord_ActivitySecrets_Drop(secrets);
+            if (partyHandle != null) lib.Discord_ActivityParty_Drop(partyHandle);
+            lib.Discord_Activity_Drop(activity);
+        }
+    }
+
+    /** The world closed: stop advertising it right away. Invites we sent become invalid on Discord's side. */
+    public void onLinkClosed() {
+        if (!ready()) return;
+        safely("clear presence", () -> {
+            partyId = null;
+            lastPresenceSignature = "";
+            lastPresenceAt = 0;
+            tick();
+        });
+    }
+
+    // ---- friends ----
+
+    /** Friends with presence, refreshed at most twice a second. */
+    public List<FriendView.Friend> friends() {
+        if (!ready()) return List.of();
+        long now = System.currentTimeMillis();
+        if (now - cachedAt < 500) return cachedFriends;
+        cachedAt = now;
+        try {
+            cachedFriends = readFriends();
+        } catch (Throwable t) {
+            LOG.debug("Reading friends failed", t);
+        }
+        return cachedFriends;
+    }
+
+    private List<FriendView.Friend> readFriends() {
+        List<FriendView.Friend> out = new ArrayList<>();
+        DiscordNative.HandleSpan span = new DiscordNative.HandleSpan();
+        lib.Discord_Client_GetRelationships(client, span);
+        span.read();
+        long n = span.size.longValue();
+        try {
+            for (long i = 0; i < n; i++) {
+                Memory rel = Handles.copyElement(span.ptr, i);
+                try {
+                    if (lib.Discord_RelationshipHandle_DiscordRelationshipType(rel) != DiscordNative.RELATIONSHIP_FRIEND) continue;
+                    Memory user = Handles.newHandle();
+                    if (lib.Discord_RelationshipHandle_User(rel, user) == 0) continue;
+                    try {
+                        out.add(friendFrom(user));
+                    } finally {
+                        lib.Discord_UserHandle_Drop(user);
+                    }
+                } finally {
+                    lib.Discord_RelationshipHandle_Drop(rel);
+                }
+            }
+        } finally {
+            if (span.ptr != null) lib.Discord_Free(span.ptr);
+        }
+        return List.copyOf(out);
+    }
+
+    private FriendView.Friend friendFrom(Memory user) {
+        long id = lib.Discord_UserHandle_Id(user);
+        DiscordNative.DString s = new DiscordNative.DString();
+        lib.Discord_UserHandle_DisplayName(user, s);
+        s.read();
+        String name = Handles.take(lib, s);
+        int status = lib.Discord_UserHandle_Status(user);
+        boolean online = status != DiscordNative.USER_STATUS_OFFLINE && status != DiscordNative.USER_STATUS_INVISIBLE;
+
+        Optional<Presence.Where> where = Optional.empty();
+        Optional<String> mcName = Optional.empty();
+        Memory activity = Handles.newHandle();
+        if (lib.Discord_UserHandle_GameActivity(user, activity) != 0) {
+            try {
+                where = Optional.of(Presence.where(optString(activity, true)));
+                mcName = Presence.minecraftName(optString(activity, false));
+            } finally {
+                lib.Discord_Activity_Drop(activity);
+            }
+        }
+        if (mcName.isEmpty() && typedNames.containsKey(id)) mcName = Optional.of(typedNames.get(id));
+        return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent());
+    }
+
+    private String optString(Memory activity, boolean state) {
+        DiscordNative.DString s = new DiscordNative.DString();
+        byte ok = state ? lib.Discord_Activity_State(activity, s) : lib.Discord_Activity_Details(activity, s);
+        if (ok == 0) return null;
+        s.read();
+        return Handles.take(lib, s);
+    }
+
+    public Optional<FriendView.Friend> friend(long discordId) {
+        return friends().stream().filter(f -> f.discordId() == discordId).findFirst();
+    }
+
+    /** The host typed a friend's Minecraft name (for friends without Chain Link). Kept in memory only. */
+    public Optional<String> setTypedName(long discordId, String raw) {
+        String name = SafetyCheck.normaliseMinecraftName(raw);
+        if (name == null) return Optional.empty();
+        typedNames.put(discordId, name);
+        cachedAt = 0;
+        return Optional.of(name);
+    }
+
+    // ---- sending invites (host) ----
+
+    public enum InviteResult { SENT, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED }
+
+    /**
+     * Whitelists the friend first, then sends the Discord invite. The whitelist is always on before any invite.
+     */
+    public void invite(long discordId, Consumer<InviteResult> done) {
+        if (!ready() || !ChainLinkClient.LINK.current().isOpen() || !HostSafety.sharingAllowed()) {
+            done.accept(InviteResult.NOT_HOSTING);
+            return;
+        }
+        Optional<String> name = friend(discordId).flatMap(FriendView.Friend::minecraftName);
+        if (name.isEmpty()) {
+            done.accept(InviteResult.NEED_NAME);
+            return;
+        }
+        HostSafety.allow(name.get()).thenAccept(added -> Minecraft.getInstance().execute(() -> {
+            if (added != HostSafety.AddResult.ADDED && added != HostSafety.AddResult.ALREADY_ALLOWED) {
+                done.accept(added == HostSafety.AddResult.NOT_FOUND ? InviteResult.NOT_FOUND : InviteResult.FAILED);
+                return;
+            }
+            Runnable send = () -> sendInvite(discordId, done);
+            if (presenceConfirmed && partyId != null) send.run();
+            else {
+                afterPresence.add(send);
+                lastPresenceSignature = "";
+                lastPresenceAt = 0;
+                tick();
+            }
+        }));
+    }
+
+    private void sendInvite(long discordId, Consumer<InviteResult> done) {
+        safely("send invite", () -> {
+            DiscordNative.ResultCallback cb = (result, ud) -> safely("invite result", () -> {
+                String error = resultError(result);
+                if (error != null) LOG.warn("Discord invite failed: {}", error);
+                done.accept(error == null ? InviteResult.SENT : InviteResult.FAILED);
+            });
+            keepAlive.add(cb);
+            lib.Discord_Client_SendActivityInvite(client, discordId, Handles.in("Join my Minecraft world"), cb, NO_FREE, Pointer.NULL);
+        });
+    }
+
+    // ---- receiving invites ----
+
+    private void onInvite(Pointer invite, boolean created) {
+        Memory handle = Handles.newHandle();
+        handle.setPointer(0, invite.getPointer(0)); // we now own this invite (see SDK ownership rules)
+        if (lib.Discord_ActivityInvite_ApplicationId(handle) != DiscordSession.APPLICATION_ID
+                || lib.Discord_ActivityInvite_Type(handle) != DiscordNative.INVITE_TYPE_JOIN) {
+            lib.Discord_ActivityInvite_Drop(handle);
+            return;
+        }
+        long sender = lib.Discord_ActivityInvite_SenderId(handle);
+        DiscordNative.DString s = new DiscordNative.DString();
+        lib.Discord_ActivityInvite_PartyId(handle, s);
+        s.read();
+        String party = Handles.take(lib, s);
+        boolean valid = lib.Discord_ActivityInvite_IsValid(handle) != 0;
+        boolean isNew = created && valid && invites.from(sender).map(i -> !i.partyId().equals(party)).orElse(true);
+        if (created) invites.put(sender, party, valid, System.currentTimeMillis(), handle);
+        else invites.update(sender, party, valid, System.currentTimeMillis(), handle);
+        cachedAt = 0;
+        if (isNew) {
+            String who = displayName(sender).orElse("A friend");
+            Minecraft mc = Minecraft.getInstance();
+            SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                    Component.translatable("chainlink.invite.toast.title", who),
+                    Component.translatable("chainlink.invite.toast.body"));
+        }
+    }
+
+    private void dropInvite(Memory handle) {
+        try {
+            if (lib != null) lib.Discord_ActivityInvite_Drop(handle);
+        } catch (Throwable t) {
+            LOG.debug("Dropping invite failed", t);
+        }
+    }
+
+    public List<InviteBook.Invite<Memory>> invites() {
+        return invites.all();
+    }
+
+    public Optional<String> displayName(long userId) {
+        if (!ready()) return Optional.empty();
+        Memory user = Handles.newHandle();
+        if (lib.Discord_Client_GetUser(client, userId, user) == 0) return Optional.empty();
+        try {
+            DiscordNative.DString s = new DiscordNative.DString();
+            lib.Discord_UserHandle_DisplayName(user, s);
+            s.read();
+            return Optional.of(Handles.take(lib, s));
+        } finally {
+            lib.Discord_UserHandle_Drop(user);
+        }
+    }
+
+    /** Accepts the sender's invite and joins their world. */
+    public void accept(long senderId) {
+        Optional<InviteBook.Invite<Memory>> invite = invites.from(senderId);
+        if (invite.isEmpty() || !ready()) return;
+        safely("accept invite", () -> {
+            DiscordNative.AcceptActivityInviteCallback cb = (result, secret, ud) -> safely("accept result", () -> {
+                String text = Handles.take(lib, secret);
+                String error = resultError(result);
+                if (error != null) {
+                    LOG.warn("Accepting the Discord invite failed: {}", error);
+                    toast("chainlink.invite.failed");
+                    return;
+                }
+                joinBySecret(text, displayName(senderId));
+            });
+            keepAlive.add(cb);
+            lib.Discord_Client_AcceptActivityInvite(client, invite.get().handle(), cb, NO_FREE, Pointer.NULL);
+        });
+    }
+
+    // ---- joining ----
+
+    /** Joins the world behind a join secret, asking first if the player is in a world now. */
+    public static void joinBySecret(String secret, Optional<String> hostName) {
+        Optional<JoinAddress> address = JoinAddress.parse(secret);
+        if (address.isEmpty()) {
+            LOG.warn("Ignored a join request with an invalid address");
+            toast("chainlink.invite.bad_address");
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        String title = hostName.map(n -> n + "'s world").orElse("Friend's world");
+        Runnable connect = () -> connect(address.get(), title);
+        if (mc.level == null) {
+            connect.run();
+            return;
+        }
+        Screen previous = mc.screen;
+        mc.setScreen(new ConfirmScreen(yes -> {
+            if (!yes) {
+                mc.setScreen(previous);
+                return;
+            }
+            leaveWorld();
+            connect.run();
+        }, Component.translatable("chainlink.join.confirm.title", title),
+                Component.translatable("chainlink.join.confirm.body")));
+    }
+
+    private static void leaveWorld() {
+        Minecraft mc = Minecraft.getInstance();
+        boolean local = mc.isLocalServer();
+        if (mc.level != null) mc.level.disconnect();
+        if (local) mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")));
+        else mc.disconnect();
+    }
+
+    private static void connect(JoinAddress address, String title) {
+        Minecraft mc = Minecraft.getInstance();
+        String text = address.serverAddress();
+        ServerData data = new ServerData(title, text, ServerData.Type.OTHER);
+        ConnectScreen.startConnecting(new JoinMultiplayerScreen(new TitleScreen()), mc, ServerAddress.parseString(text), data, false, null);
+    }
+
+    private static void toast(String key) {
+        Minecraft mc = Minecraft.getInstance();
+        SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                Component.literal("Chain Link"), Component.translatable(key));
+    }
+
+    // ---- helpers ----
+
+    private String resultError(Pointer result) {
+        if (result == null) return "no result";
+        try {
+            if (lib.Discord_ClientResult_Successful(result) != 0) return null;
+            DiscordNative.DString s = new DiscordNative.DString();
+            lib.Discord_ClientResult_Error(result, s);
+            s.read();
+            return Handles.take(lib, s).replaceAll("[A-Za-z0-9._~+/=-]{24,}", "[redacted]");
+        } finally {
+            lib.Discord_ClientResult_Drop(result);
+        }
+    }
+
+    private static void safely(String what, Runnable r) {
+        try {
+            r.run();
+        } catch (Throwable t) {
+            LOG.warn("Chain Link {} failed (ignored): {}", what, t.toString());
+        }
+    }
+}

@@ -7,6 +7,7 @@ import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.discord.DiscordSession;
 import dev.chainlink.discord.DiscordTestScreen;
+import dev.chainlink.discord.Social;
 import dev.chainlink.e4mc.E4mcBridge;
 import dev.chainlink.host.AllowListScreen;
 import dev.chainlink.host.HostSafety;
@@ -49,7 +50,10 @@ public final class ChainLinkClient {
         LINK.addListener(s -> {
             LOG.info(s.isOpen() ? "World is open to friends via e4mc" : "World link closed");
             if (s.isOpen()) Minecraft.getInstance().execute(ChainLinkClient::announceOpen);
-            else lastWarnings = List.of();
+            else {
+                lastWarnings = List.of();
+                Minecraft.getInstance().execute(() -> Social.get().onLinkClosed());
+            }
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onClientTick);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStopping);
@@ -73,6 +77,7 @@ public final class ChainLinkClient {
         DiscordSession.get().tick();
         if (++tickCounter < CHECK_EVERY_TICKS) return;
         tickCounter = 0;
+        Social.get().tick();
         try {
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = mc.getSingleplayerServer() != null && mc.getSingleplayerServer().isPublished();
