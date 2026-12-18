@@ -157,7 +157,7 @@ public final class FriendsScreen extends Screen {
         Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), dim);
         int tx = x + 32;
         int buttonsW = 64;
-        String name = Ore.fit(font, f.displayName(), w - 32 - buttonsW - 90);
+        String name = Ore.fit(font, f.displayName(), w - 32 - buttonsW - 90 - 90);
         g.drawString(font, name, tx, y + 5, dim ? Ore.MUTED : Ore.WHITE, false);
         int tagX = tx + font.width(name) + 6;
         boolean needName = hosting && f.minecraftName().isEmpty();
@@ -168,11 +168,24 @@ public final class FriendsScreen extends Screen {
         } else if (needName) {
             Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.name_needed"), Ore.AMBER, Ore.BLACK);
         }
-        g.drawString(font, Ore.fit(font, subtitle(f), w - 32 - buttonsW - 16), tx, y + 16, Ore.MUTED, false);
+        g.drawString(font, Ore.fit(font, subtitle(f), w - 32 - buttonsW - 16 - 90), tx, y + 16, Ore.MUTED, false);
 
         int bx = x + w - buttonsW - 8, by = y + 5, bw = buttonsW, bh = 18;
         boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
         if (!visible) return;
+        // Chain Link friendship (kept by Discord): offer it to friends seen running Chain Link.
+        int lx = bx - 4 - 86;
+        switch (f.link()) {
+            case REQUEST_RECEIVED -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.accept"),
+                    Ore.Style.GREEN, true, () -> link(f, true));
+            case REQUEST_SENT -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.sent"),
+                    Ore.Style.DARK, false, () -> {});
+            case NONE -> {
+                if (f.hasChainLink()) button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.add"),
+                        Ore.Style.LIGHT, true, () -> link(f, false));
+            }
+            case FRIEND -> { }
+        }
         if (f.hasInvite()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
                     () -> Social.get().accept(f.discordId()));
@@ -281,6 +294,11 @@ public final class FriendsScreen extends Screen {
             if (result == Social.InviteResult.SENT) INVITED.add(f.discordId());
             status = Component.translatable("chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT), f.displayName());
         });
+    }
+
+    private void link(FriendView.Friend f, boolean accept) {
+        Social.get().linkFriend(f.discordId(), accept, ok -> status = Component.translatable(
+                ok ? (accept ? "chainlink.link.accepted" : "chainlink.link.requested") : "chainlink.link.failed", f.displayName()));
     }
 
     @Override

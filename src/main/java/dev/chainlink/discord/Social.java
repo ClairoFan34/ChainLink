@@ -213,7 +213,7 @@ public final class Social {
                     Memory user = Handles.newHandle();
                     if (lib.Discord_RelationshipHandle_User(rel, user) == 0) continue;
                     try {
-                        out.add(friendFrom(user));
+                        out.add(friendFrom(user, linkOf(lib.Discord_RelationshipHandle_GameRelationshipType(rel))));
                     } finally {
                         lib.Discord_UserHandle_Drop(user);
                     }
@@ -227,7 +227,16 @@ public final class Social {
         return List.copyOf(out);
     }
 
-    private FriendView.Friend friendFrom(Memory user) {
+    private static FriendView.Link linkOf(int gameRelationship) {
+        return switch (gameRelationship) {
+            case DiscordNative.RELATIONSHIP_FRIEND -> FriendView.Link.FRIEND;
+            case DiscordNative.RELATIONSHIP_PENDING_OUTGOING -> FriendView.Link.REQUEST_SENT;
+            case DiscordNative.RELATIONSHIP_PENDING_INCOMING -> FriendView.Link.REQUEST_RECEIVED;
+            default -> FriendView.Link.NONE;
+        };
+    }
+
+    private FriendView.Friend friendFrom(Memory user, FriendView.Link link) {
         long id = lib.Discord_UserHandle_Id(user);
         DiscordNative.DString s = new DiscordNative.DString();
         lib.Discord_UserHandle_DisplayName(user, s);
@@ -248,7 +257,7 @@ public final class Social {
             }
         }
         if (mcName.isEmpty() && typedNames.containsKey(id)) mcName = Optional.of(typedNames.get(id));
-        return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent());
+        return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent(), link);
     }
 
     private String optString(Memory activity, boolean state) {
@@ -270,6 +279,31 @@ public final class Social {
         typedNames.put(discordId, name);
         cachedAt = 0;
         return Optional.of(name);
+    }
+
+    // ---- Chain Link friends ----
+
+    /**
+     * Sends, or accepts, a Chain Link friend request. Discord stores the friendship, so the friend stays on the
+     * list while offline and nothing is saved on this PC. Only ever called from a button the player clicks:
+     * Discord's rules forbid sending or accepting these automatically.
+     */
+    public void linkFriend(long discordId, boolean accept, Consumer<Boolean> done) {
+        if (!ready()) {
+            done.accept(false);
+            return;
+        }
+        safely("chain link friend", () -> {
+            DiscordNative.ResultCallback cb = (result, ud) -> safely("friend result", () -> {
+                String error = resultError(result);
+                if (error != null) LOG.warn("Chain Link friend request failed: {}", error);
+                cachedAt = 0;
+                done.accept(error == null);
+            });
+            keepAlive.add(cb);
+            if (accept) lib.Discord_Client_AcceptGameFriendRequest(client, discordId, cb, NO_FREE, Pointer.NULL);
+            else lib.Discord_Client_SendGameFriendRequestById(client, discordId, cb, NO_FREE, Pointer.NULL);
+        });
     }
 
     // ---- sending invites (host) ----

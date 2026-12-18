@@ -100,5 +100,11 @@
   "chainlink.check.accounts_off": "Account checks are OFF",
   "chainlink.check.commands_host": "Guests can't use commands",
   "chainlink.check.commands_all": "Guests can use commands",
-  "chainlink.check.fix": "Fix"
+  "chainlink.check.fix": "Fix",
+  "chainlink.link.add": "Add friend",
+  "chainlink.link.accept": "Accept friend",
+  "chainlink.link.sent": "Request sent",
+  "chainlink.link.requested": "Sent %s a Chain Link friend request. Once they accept, they'll stay on your list even when offline.",
+  "chainlink.link.accepted": "You and %s are now Chain Link friends.",
+  "chainlink.link.failed": "Couldn't update your Chain Link friendship with %s. Try again in a moment."
 }

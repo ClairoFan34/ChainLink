@@ -169,6 +169,12 @@ public interface DiscordNative extends Library {
 
     byte Discord_UserHandle_GameActivity(Pointer self, Pointer returnValue);
 
+    // ---- Chain Link friends ("game friends", stored by Discord per app) ----
+    int RELATIONSHIP_PENDING_INCOMING = 3, RELATIONSHIP_PENDING_OUTGOING = 4;
+    int Discord_RelationshipHandle_GameRelationshipType(Pointer self);
+    void Discord_Client_SendGameFriendRequestById(Pointer self, long userId, ResultCallback cb, FreeFn free, Pointer userData);
+    void Discord_Client_AcceptGameFriendRequest(Pointer self, long userId, ResultCallback cb, FreeFn free, Pointer userData);
+
     // ---- auth objects ----
 
     void Discord_AuthorizationCodeVerifier_Drop(Pointer self);

@@ -13,6 +13,9 @@ import java.util.Optional;
 public final class FriendView {
     public enum Section { PLAYING, IN_MINECRAFT, ONLINE, OFFLINE }
 
+    /** The Chain Link-only friendship Discord stores for us ("game friend"). */
+    public enum Link { NONE, FRIEND, REQUEST_SENT, REQUEST_RECEIVED }
+
     /**
      * One friend.
      *
@@ -21,7 +24,12 @@ public final class FriendView {
      * @param hasInvite   whether they've invited us to a world that is still open
      */
     public record Friend(long discordId, String displayName, boolean online, Optional<Presence.Where> where,
-                         Optional<String> minecraftName, boolean hasInvite) {
+                         Optional<String> minecraftName, boolean hasInvite, Link link) {
+        public Friend(long discordId, String displayName, boolean online, Optional<Presence.Where> where,
+                      Optional<String> minecraftName, boolean hasInvite) {
+            this(discordId, displayName, online, where, minecraftName, hasInvite, Link.NONE);
+        }
+
         public Section section() {
             if (where.isPresent() && where.get() != Presence.Where.MENUS) return Section.PLAYING;
             if (where.isPresent()) return Section.IN_MINECRAFT;
@@ -38,13 +46,14 @@ public final class FriendView {
     private FriendView() {}
 
     /**
-     * Only friends who use Chain Link: running it now, seen running it earlier this session (so they don't vanish
-     * the moment they close the game), or who have invited us. Discord can't tell us who has Chain Link while it's
+     * Only friends who use Chain Link: running it now, Chain Link friends (stored by Discord, so they show while
+     * offline), seen running it earlier this session, or who have invited us. Discord can't tell us who has Chain Link while it's
      * closed, and we don't save friend data to disk, so friends only appear once seen this session.
      */
     public static List<Friend> chainLinkOnly(List<Friend> friends, java.util.Set<Long> seenThisSession) {
         return friends.stream()
-                .filter(f -> f.hasChainLink() || f.hasInvite() || seenThisSession.contains(f.discordId()))
+                .filter(f -> f.hasChainLink() || f.hasInvite() || f.link() != Link.NONE
+                        || seenThisSession.contains(f.discordId()))
                 .toList();
     }
 
