@@ -27,10 +27,22 @@ public final class ChannelScreen extends Screen {
         this.parent = parent;
     }
 
+    /** Panel size and positions, from how many lines the explanation wraps to, so nothing overlaps. */
+    private record Layout(int x, int y, int w, int h, int textY, int nowY, int boxY, int buttonsY) {}
+
+    private Layout layout() {
+        int w = Math.min(360, width - 20), x = (width - w) / 2;
+        int lines = font.split(Component.translatable("chainlink.channel.why"), w - 16).size();
+        int h = 32 + lines * 10 + 6 + 10 + 4 + 18 + 8 + 12 + 26;
+        int y = Math.max(4, (height - h) / 2);
+        int textY = y + 32, nowY = textY + lines * 10 + 6, boxY = nowY + 14;
+        return new Layout(x, y, w, h, textY, nowY, boxY, y + h - 26);
+    }
+
     @Override
     protected void init() {
-        int w = Math.min(360, width - 20), x = (width - w) / 2;
-        box = new EditBox(font, x + 8, height / 2 - 4, w - 16, 18, Component.translatable("chainlink.channel.hint"));
+        Layout l = layout();
+        box = new EditBox(font, l.x() + 8, l.boxY(), l.w() - 16, 18, Component.translatable("chainlink.channel.hint"));
         box.setMaxLength(300);
         box.setHint(Component.translatable("chainlink.channel.hint"));
         // Never show the webhook on screen: it works like a password.
@@ -43,11 +55,12 @@ public final class ChannelScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         hits.clear();
         Ore.background(g, width, height);
-        int w = Math.min(360, width - 20), h = 150, x = (width - w) / 2, y = height / 2 - 80;
+        Layout l = layout();
+        int w = l.w(), h = l.h(), x = l.x(), y = l.y();
         Ore.panel(g, x, y, w, h);
         Ore.chainIcon(g, x + 8, y + 8);
         g.drawString(font, title.copy().withStyle(net.minecraft.ChatFormatting.UNDERLINE), x + 32, y + 13, Ore.WHITE, false);
-        int ty = y + 32;
+        int ty = l.textY();
         for (var line : font.split(Component.translatable("chainlink.channel.why"), w - 16)) {
             g.drawString(font, line, x + 8, ty, Ore.MUTED, false);
             ty += 10;
@@ -56,10 +69,10 @@ public final class ChannelScreen extends Screen {
         Component now = current.isPresent()
                 ? Component.translatable("chainlink.channel.current", current.get().label())
                 : Component.translatable("chainlink.channel.none");
-        g.drawString(font, now, x + 8, height / 2 - 16, Ore.WHITE, false);
+        g.drawString(font, now, x + 8, l.nowY(), Ore.WHITE, false);
         super.render(g, mx, my, pt);
 
-        int by = y + h - 26;
+        int by = l.buttonsY();
         button(g, mx, my, x + w - 78, by, 70, 18, Component.translatable("chainlink.channel.save"), Ore.Style.GREEN,
                 !box.getValue().isBlank(), this::save);
         button(g, mx, my, x + w - 78 - 74, by, 70, 18, Component.translatable("gui.done"), Ore.Style.LIGHT, true, this::onClose);

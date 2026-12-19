@@ -71,7 +71,8 @@ public final class HostingScreen extends Screen {
                 .withStyle(ChatFormatting.UNDERLINE);
         int bw = 100;
         int headW = iw - 24 - bw - 70;
-        g.drawString(font, Ore.fit(font, head.getString(), headW), ix + 24, cy + 4, Ore.WHITE, false);
+        g.drawString(font, Component.literal(Ore.fit(font, head.getString(), headW)).withStyle(ChatFormatting.UNDERLINE),
+                ix + 24, cy + 4, Ore.WHITE, false);
         int tagX = ix + 24 + Math.min(headW, font.width(head)) + 6;
         if (published) {
             boolean wl = !warnings.contains(SafetyCheck.Warning.WHITELIST_OFF);

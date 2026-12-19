@@ -167,5 +167,6 @@
   "chainlink.channel.result.not_set": "Set up a Discord channel first.",
   "chainlink.channel.result.not_open": "Your world isn't open to friends yet.",
   "chainlink.channel.result.blocked": "Not posted: fix the safety warning first.",
-  "chainlink.channel.result.failed": "Couldn't post to Discord. Copying the link still works."
+  "chainlink.channel.result.failed": "Couldn't post to Discord. Copying the link still works.",
+  "chainlink.open.tunnel_stopped": "This world was closed to friends, so e4mc is off. Save and quit, then open the world again to share it."
 }

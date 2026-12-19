@@ -185,6 +185,12 @@ public final class OpenToFriendsScreen extends Screen {
         IntegratedServer server = minecraft.getSingleplayerServer();
         if (server == null) return;
         List<Long> toInvite = List.copyOf(picked);
+        if (server.isPublished() && !ChainLinkClient.LINK.current().isOpen()
+                && dev.chainlink.e4mc.E4mcBridge.tunnelState() == dev.chainlink.e4mc.E4mcBridge.Tunnel.STOPPED) {
+            // Closed to friends earlier: the world stays open to LAN but e4mc's tunnel is off, so nothing would arrive.
+            status = Component.translatable("chainlink.open.tunnel_stopped");
+            return;
+        }
         if (!server.isPublished()) {
             int port = HttpUtil.getAvailablePort();
             // Commands stay off for guests. The whitelist is turned on by Chain Link before the listener starts.
