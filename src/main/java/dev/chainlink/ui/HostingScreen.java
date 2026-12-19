@@ -193,7 +193,7 @@ public final class HostingScreen extends Screen {
             HostSafety.Allowed a = allowedList.get(i);
             boolean isHost = a.id().equals(hostId);
             boolean here = online.contains(a.id());
-            Ore.avatar(g, font, ix + 4, ry + 2, 18, a.name(), !here && !isHost);
+            Ore.avatar(g, font, ix + 4, ry + 2, 18, a.name(), a.id(), !here && !isHost);
             g.drawString(font, Ore.fit(font, a.name(), iw - 200), ix + 28, ry + 7, Ore.WHITE, false);
             Component tag = Component.translatable(isHost ? "chainlink.allow.you"
                     : here ? "chainlink.host.in_world" : "chainlink.host.can_join");

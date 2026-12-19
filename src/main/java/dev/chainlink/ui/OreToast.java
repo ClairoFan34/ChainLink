@@ -22,6 +22,7 @@ public final class OreToast implements Toast {
 
     private final long senderId; // 0 for plain notices
     private final String name;
+    private final java.util.Optional<String> minecraftName; // for the skin head
     private final Component title;
     private final Component body;
     private final long showFor;
@@ -29,26 +30,28 @@ public final class OreToast implements Toast {
     private long lastDrawn;
     private boolean used;
 
-    private OreToast(long senderId, String name, Component title, Component body, long showFor) {
+    private OreToast(long senderId, String name, java.util.Optional<String> minecraftName, Component title,
+                     Component body, long showFor) {
         this.senderId = senderId;
         this.name = name;
+        this.minecraftName = minecraftName;
         this.title = title;
         this.body = body;
         this.showFor = showFor;
     }
 
     public static void invite(long senderId, String who) {
-        add(new OreToast(senderId, who, Component.translatable("chainlink.invite.toast.title", who),
+        add(new OreToast(senderId, who, Social.get().minecraftName(senderId), Component.translatable("chainlink.invite.toast.title", who),
                 Component.translatable("chainlink.invite.toast.body"), INVITE_MS));
     }
 
-    public static void closed(String who) {
-        add(new OreToast(0, who, Component.translatable("chainlink.closed.toast.title", who),
+    public static void closed(String who, java.util.Optional<String> minecraftName) {
+        add(new OreToast(0, who, minecraftName, Component.translatable("chainlink.closed.toast.title", who),
                 Component.translatable("chainlink.closed.toast.body"), INFO_MS));
     }
 
     public static void info(Component title, Component body) {
-        add(new OreToast(0, "", title, body, INFO_MS));
+        add(new OreToast(0, "", java.util.Optional.empty(), title, body, INFO_MS));
     }
 
     private static void add(OreToast toast) {
@@ -76,7 +79,7 @@ public final class OreToast implements Toast {
         boolean invite = senderId != 0;
         int textX = 8;
         if (!name.isEmpty()) {
-            Ore.avatar(g, font, 6, 6, 20, name, !invite);
+            Ore.avatar(g, font, 6, 6, 20, name, minecraftName, !invite);
             textX = 32;
         }
         int textW = W - textX - (invite ? 52 : 6);

@@ -156,7 +156,7 @@ public final class FriendsScreen extends Screen {
                          int clipTop, int clipH) {
         g.fill(x + 1, y, x + w - 1, y + 1, Ore.ROW_LINE);
         boolean dim = f.section() == FriendView.Section.OFFLINE;
-        Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), dim);
+        Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), f.minecraftName(), dim);
         int tx = x + 32;
         int buttonsW = 64;
         String name = Ore.fit(font, f.displayName(), w - 32 - buttonsW - 90 - 90);
@@ -261,7 +261,7 @@ public final class FriendsScreen extends Screen {
         }
         for (InviteBook.Invite<Memory> inv : invites) {
             String from = Social.get().displayName(inv.senderId()).orElse("Friend");
-            Ore.avatar(g, font, x + 8, ry, 18, from, false);
+            Ore.avatar(g, font, x + 8, ry, 18, from, Social.get().minecraftName(inv.senderId()), false);
             g.drawString(font, Ore.fit(font, from, SIDE - 32 - 50), x + 30, ry + 5, Ore.WHITE, false);
             button(g, mx, my, x + SIDE - 50, ry, 42, 18, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN,
                     true, () -> Social.get().accept(inv.senderId()));

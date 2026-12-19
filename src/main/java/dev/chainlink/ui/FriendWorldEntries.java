@@ -166,7 +166,8 @@ public final class FriendWorldEntries {
             this.height = height;
             Font font = Minecraft.getInstance().font;
             Ore.box(g, left, top, width, height, hovering ? Ore.PICK : Ore.PANEL);
-            Ore.avatar(g, font, left + 4, top + 4, height - 8, world.hostName(), false);
+            Ore.avatar(g, font, left + 4, top + 4, height - 8, world.hostName(),
+                    Social.get().minecraftName(world.hostId()), false);
             int textX = left + height + 2;
             int bx = left + width - 52;
             int textW = bx - textX - 4;

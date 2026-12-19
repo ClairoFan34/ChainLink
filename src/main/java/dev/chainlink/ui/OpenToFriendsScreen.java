@@ -106,7 +106,7 @@ public final class OpenToFriendsScreen extends Screen {
                 Ore.box(g, x, cy, w, ROW - 2, offline ? 0xFF252627 : Ore.PICK);
                 Ore.box(g, x + 4, cy + 5, 12, 12, on ? Ore.GREEN : Ore.DARK);
                 if (on) g.drawString(font, "✔", x + 6, cy + 7, Ore.WHITE, false);
-                Ore.avatar(g, font, x + 20, cy + 3, 16, f.displayName(), offline);
+                Ore.avatar(g, font, x + 20, cy + 3, 16, f.displayName(), f.minecraftName(), offline);
                 g.drawString(font, Ore.fit(font, f.displayName(), w - 140), x + 40, cy + 7, offline ? Ore.MUTED : Ore.WHITE, false);
                 boolean rowVisible = cy >= top && cy + ROW - 2 <= bottom;
                 if (f.minecraftName().isPresent()) {

@@ -219,7 +219,7 @@ public final class Social {
             if (host.isEmpty() || !host.get().online() || host.get().where().orElse(null) == Presence.Where.HOSTING) continue;
             if (invites.remove(invite.senderId())) {
                 cachedAt = 0;
-                dev.chainlink.ui.OreToast.closed(host.get().displayName());
+                dev.chainlink.ui.OreToast.closed(host.get().displayName(), host.get().minecraftName());
             }
         }
     }
@@ -363,6 +363,11 @@ public final class Social {
 
     public Optional<FriendView.Friend> friend(long discordId) {
         return friends().stream().filter(f -> f.discordId() == discordId).findFirst();
+    }
+
+    /** A friend's Minecraft name, when known (for their skin head). */
+    public Optional<String> minecraftName(long discordId) {
+        return friend(discordId).flatMap(FriendView.Friend::minecraftName);
     }
 
     /** The host typed a friend's Minecraft name (for friends without Chain Link). Kept in memory only. */

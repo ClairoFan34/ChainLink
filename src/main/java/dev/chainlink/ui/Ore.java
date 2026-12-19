@@ -117,6 +117,32 @@ public final class Ore {
         return w;
     }
 
+    /**
+     * A square avatar: the player's Minecraft head when their skin is known and loaded, else initials of their name.
+     */
+    public static void avatar(GuiGraphics g, Font font, int x, int y, int size, String name,
+                              java.util.Optional<String> minecraftName, boolean dim) {
+        var skin = minecraftName.flatMap(PlayerHeads::skin);
+        if (skin.isPresent()) head(g, x, y, size, skin.get(), dim);
+        else avatar(g, font, x, y, size, name, dim);
+    }
+
+    /** As above, for a Minecraft account id (players on the allow list). */
+    public static void avatar(GuiGraphics g, Font font, int x, int y, int size, String name, java.util.UUID id,
+                              boolean dim) {
+        var skin = PlayerHeads.skin(id);
+        if (skin.isEmpty()) skin = PlayerHeads.skin(name);
+        if (skin.isPresent()) head(g, x, y, size, skin.get(), dim);
+        else avatar(g, font, x, y, size, name, dim);
+    }
+
+    private static void head(GuiGraphics g, int x, int y, int size, net.minecraft.client.resources.PlayerSkin skin,
+                             boolean dim) {
+        g.fill(x, y, x + size, y + size, BLACK);
+        net.minecraft.client.gui.components.PlayerFaceRenderer.draw(g, skin, x + 1, y + 1, size - 2);
+        if (dim) g.fill(x + 1, y + 1, x + size - 1, y + size - 1, 0x88000000);
+    }
+
     /** A square avatar with initials. */
     public static void avatar(GuiGraphics g, Font font, int x, int y, int size, String name, boolean dim) {
         box(g, x, y, size, size, dim ? LIGHT_LOW : MUTED);
