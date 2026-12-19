@@ -141,7 +141,28 @@ public final class HostingScreen extends Screen {
                         ChainLinkClient.CopyResult r = ChainLinkClient.copyLink();
                         status = Component.translatable("chainlink.copy." + r.name().toLowerCase(Locale.ROOT));
                     });
-            cy += 26;
+            cy += 22;
+        }
+
+        // Discord channel posting: optional, off until a webhook is set up.
+        if (dev.chainlink.share.ChannelPost.supported()) {
+            var hook = dev.chainlink.share.ChannelPost.webhook();
+            Component label = hook.isPresent()
+                    ? Component.translatable("chainlink.channel.row", hook.get().label())
+                    : Component.translatable("chainlink.channel.row_off");
+            g.drawString(font, Ore.fit(font, label.getString(), iw - 150), ix, cy + 5, Ore.MUTED, false);
+            button(g, mx, my, ix + iw - 60, cy, 60, 18, Component.translatable(hook.isPresent()
+                    ? "chainlink.channel.change" : "chainlink.channel.set_up"), Ore.Style.DARK, true,
+                    () -> minecraft.setScreen(new ChannelScreen(this)));
+            if (hook.isPresent()) {
+                button(g, mx, my, ix + iw - 60 - 4 - 76, cy, 76, 18, Component.translatable("chainlink.channel.post"),
+                        Ore.Style.LIGHT, open && HostSafety.sharingAllowed(), () -> {
+                            status = Component.translatable("chainlink.channel.posting");
+                            dev.chainlink.share.ChannelPost.post(r -> status = Component.translatable(
+                                    "chainlink.channel.result." + r.name().toLowerCase(Locale.ROOT)));
+                        });
+            }
+            cy += 24;
         }
 
         // Allowed to join.

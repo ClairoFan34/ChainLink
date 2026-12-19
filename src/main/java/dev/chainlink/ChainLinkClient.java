@@ -116,6 +116,11 @@ public final class ChainLinkClient {
         Social.get().tick();
         OpenToFriendsScreen.PendingInvites.tick();
         try {
+            dev.chainlink.share.ChannelPost.tick();
+        } catch (Throwable t) {
+            LOG.debug("Channel post check failed (ignored)", t);
+        }
+        try {
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = mc.getSingleplayerServer() != null && mc.getSingleplayerServer().isPublished();
             if (LINK.current().isOpen() && (!hosting || E4mcBridge.tunnelState() == E4mcBridge.Tunnel.STOPPED)) {

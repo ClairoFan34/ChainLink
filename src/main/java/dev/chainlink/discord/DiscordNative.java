@@ -154,6 +154,7 @@ public interface DiscordNative extends Library {
     void Discord_ActivityParty_Id(Pointer self, DString returnValue);
     void Discord_ActivityParty_SetCurrentSize(Pointer self, int value);
     int Discord_ActivityParty_CurrentSize(Pointer self);
+    byte Discord_Client_RegisterLaunchCommand(Pointer self, long applicationId, DString.ByValue command);
     void Discord_ActivityParty_SetMaxSize(Pointer self, int value);
     void Discord_ActivityParty_SetPrivacy(Pointer self, int value);
 

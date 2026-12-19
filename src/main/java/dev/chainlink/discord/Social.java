@@ -78,18 +78,17 @@ public final class Social {
         return lib != null && client != null && DiscordSession.get().phase() == DiscordSession.Phase.READY;
     }
 
-    /** From DiscordSession once connected. */
-    void onReady(DiscordNative lib, Memory client) {
+    /** From DiscordSession right after the client is created, before it connects: callbacks and launch command. */
+    void attach(DiscordNative lib, Memory client) {
         this.lib = lib;
         this.client = client;
-        lastPresenceSignature = "";
         if (callbacksRegistered) return;
         callbacksRegistered = true;
         DiscordNative.ActivityInviteCallback created = (invite, ud) -> safely("invite", () -> onInvite(invite, true));
         DiscordNative.ActivityInviteCallback updated = (invite, ud) -> safely("invite update", () -> onInvite(invite, false));
         DiscordNative.ActivityJoinCallback join = (secret, ud) -> safely("join", () -> {
             String text = Handles.take(lib, secret);
-            Minecraft.getInstance().execute(() -> joinBySecret(text, Optional.empty()));
+            Minecraft.getInstance().execute(() -> requestJoin(text));
         });
         keepAlive.add(created);
         keepAlive.add(updated);
@@ -97,12 +96,44 @@ public final class Social {
         lib.Discord_Client_SetActivityInviteCreatedCallback(client, created, NO_FREE, Pointer.NULL);
         lib.Discord_Client_SetActivityInviteUpdatedCallback(client, updated, NO_FREE, Pointer.NULL);
         lib.Discord_Client_SetActivityJoinCallback(client, join, NO_FREE, Pointer.NULL);
+        safely("launch command", () -> LaunchCommand.detect().ifPresentOrElse(cmd -> {
+            boolean ok = lib.Discord_Client_RegisterLaunchCommand(client, DiscordSession.APPLICATION_ID, Handles.in(cmd)) != 0;
+            LOG.info(ok ? "Discord can start this instance from an invite" : "Discord didn't accept the launch command");
+        }, () -> LOG.info("This launcher can't be started by Discord; invites need the game running")));
+    }
+
+    /** From DiscordSession once connected. */
+    void onReady(DiscordNative lib, Memory client) {
+        attach(lib, client);
+        lastPresenceSignature = "";
+    }
+
+    /** A join that arrives while the game is still loading waits here until the main menu is up. */
+    private String pendingJoin;
+
+    private void requestJoin(String secret) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getOverlay() != null || mc.screen == null && mc.level == null) {
+            pendingJoin = secret;
+            return;
+        }
+        joinBySecret(secret, Optional.empty());
+    }
+
+    private void runPendingJoin() {
+        if (pendingJoin == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getOverlay() != null || mc.screen == null && mc.level == null) return;
+        String secret = pendingJoin;
+        pendingJoin = null;
+        joinBySecret(secret, Optional.empty());
     }
 
     // ---- presence ----
 
     /** Every second from the client tick. Publishes presence when something visible changed. */
     public void tick() {
+        safely("pending join", this::runPendingJoin);
         if (!ready()) return;
         safely("presence", () -> {
             invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);

@@ -31,9 +31,20 @@ public final class TokenStore {
     private static final int MAX_BLOB = 2560;
 
     private final String target;
+    private final String comment;
 
     public TokenStore(long applicationId) {
-        this.target = TARGET_PREFIX + applicationId;
+        this(TARGET_PREFIX + applicationId, "Chain Link (Minecraft mod): Discord sign-in");
+    }
+
+    private TokenStore(String target, String comment) {
+        this.target = target;
+        this.comment = comment;
+    }
+
+    /** Where the Discord channel webhook (for posting the join link) is kept. */
+    public static TokenStore webhook() {
+        return new TokenStore("ChainLink/Webhook", "Chain Link (Minecraft mod): Discord channel webhook");
     }
 
     public static boolean supported() {
@@ -83,7 +94,7 @@ public final class TokenStore {
             Credential c = new Credential();
             c.Type = CRED_TYPE_GENERIC;
             c.TargetName = new WString(target);
-            c.Comment = new WString("Chain Link (Minecraft mod): Discord sign-in");
+            c.Comment = new WString(comment);
             c.CredentialBlobSize = bytes.length;
             c.CredentialBlob = blob;
             c.Persist = CRED_PERSIST_LOCAL_MACHINE;

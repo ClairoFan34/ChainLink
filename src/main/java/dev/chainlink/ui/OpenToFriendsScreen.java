@@ -28,6 +28,8 @@ public final class OpenToFriendsScreen extends Screen {
     private static final int ROW = 24;
     private final Screen parent;
     private final Set<Long> picked = new LinkedHashSet<>();
+    /** "Also post the link to the Discord channel": off every time, the host ticks it when they want it. */
+    private boolean postToChannel;
     private final List<Hit> hits = new ArrayList<>();
     private int scroll;
     private Component status = Component.empty();
@@ -76,7 +78,7 @@ public final class OpenToFriendsScreen extends Screen {
         Component go = open ? Component.translatable("chainlink.open.notify", picked.size())
                 : Component.translatable("chainlink.open.open_and_notify", picked.size());
         int gw = font.width(go) + 24;
-        button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty()), this::go);
+        button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         button(g, mx, my, x + w - gw - 8 - 70, fy, 62, 22, Component.translatable("gui.cancel"), Ore.Style.DARK, true, this::onClose);
         if (!status.getString().isEmpty()) g.drawString(font, Ore.fit(font, status.getString(), w - gw - 100), x + 10, fy + 7, Ore.MUTED, false);
     }
@@ -147,6 +149,22 @@ public final class OpenToFriendsScreen extends Screen {
             ChainLinkClient.CopyResult r = ChainLinkClient.copyLink();
             status = Component.translatable("chainlink.copy." + r.name().toLowerCase(Locale.ROOT));
         });
+        cy += 26;
+
+        // Optional channel post.
+        if (dev.chainlink.share.ChannelPost.supported()) {
+            var hook = dev.chainlink.share.ChannelPost.webhook();
+            if (hook.isPresent()) {
+                Ore.box(g, x, cy + 2, 12, 12, postToChannel ? Ore.GREEN : Ore.BLACK);
+                if (postToChannel) g.drawString(font, "✔", x + 3, cy + 4, Ore.WHITE, false);
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18),
+                        x + 16, cy + 4, Ore.WHITE, false);
+                hits.add(new Hit(x, cy, w, 16, () -> postToChannel = !postToChannel));
+            } else {
+                button(g, mx, my, x, cy, w, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
+                        true, () -> minecraft.setScreen(new ChannelScreen(this)));
+            }
+        }
     }
 
     private int check(GuiGraphics g, int mx, int my, int x, int y, int w, boolean ok, String key, Runnable fix) {
@@ -177,6 +195,7 @@ public final class OpenToFriendsScreen extends Screen {
             minecraft.gui.getChat().addMessage(Component.translatable("commands.publish.started", port));
         }
         PendingInvites.queue(toInvite);
+        if (postToChannel) dev.chainlink.share.ChannelPost.postWhenOpen();
         minecraft.setScreen(null);
     }
 
