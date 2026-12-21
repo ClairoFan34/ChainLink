@@ -65,4 +65,20 @@ class FriendViewTest {
                         .stream().map(Friend::discordId).toList());
         assertEquals(Section.OFFLINE, offlineLinked.section());
     }
+
+    @Test
+    void withoutChainLinkIsTheRestOfTheList() {
+        Friend linked = new Friend(20, "linked", false, Optional.empty(), Optional.empty(), false, FriendView.Link.FRIEND);
+        List<Friend> all = List.of(
+                f(1, "runs", true, Presence.Where.MENUS, false),
+                f(2, "seen", false, null, false),
+                f(3, "invites", true, null, true),
+                f(4, "never", true, null, false),
+                f(5, "offline", false, null, false),
+                linked);
+        assertEquals(List.of(4L, 5L),
+                FriendView.withoutChainLink(all, java.util.Set.of(2L)).stream().map(Friend::discordId).toList());
+        assertEquals(all.size(), FriendView.chainLinkOnly(all, java.util.Set.of(2L)).size()
+                + FriendView.withoutChainLink(all, java.util.Set.of(2L)).size());
+    }
 }

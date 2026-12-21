@@ -68,6 +68,8 @@ public final class Social {
     private static final long CLOSE_GRACE_MS = 15_000;
 
     private List<FriendView.Friend> cachedFriends = List.of();
+    private List<FriendView.Friend> cachedOthers = List.of();
+    private List<FriendView.Friend> cachedAll = List.of();
     private long cachedAt;
 
     public static Social get() {
@@ -260,18 +262,30 @@ public final class Social {
 
     /** Friends who use Chain Link (see {@link FriendView#chainLinkOnly}), refreshed at most twice a second. */
     public List<FriendView.Friend> friends() {
-        if (!ready()) return List.of();
+        return refreshFriends() ? cachedFriends : List.of();
+    }
+
+    /** Discord friends not on {@link #friends()}: not seen running Chain Link this session. Memory only. */
+    public List<FriendView.Friend> otherFriends() {
+        return refreshFriends() ? cachedOthers : List.of();
+    }
+
+    /** Re-reads Discord's friends at most twice a second. False when signed out. */
+    private boolean refreshFriends() {
+        if (!ready()) return false;
         long now = System.currentTimeMillis();
-        if (now - cachedAt < 500) return cachedFriends;
+        if (now - cachedAt < 500) return true;
         cachedAt = now;
         try {
             List<FriendView.Friend> all = readFriends();
             for (FriendView.Friend f : all) if (f.hasChainLink()) seenWithChainLink.add(f.discordId());
+            cachedAll = all;
             cachedFriends = FriendView.chainLinkOnly(all, seenWithChainLink);
+            cachedOthers = FriendView.withoutChainLink(all, seenWithChainLink);
         } catch (Throwable t) {
             LOG.debug("Reading friends failed", t);
         }
-        return cachedFriends;
+        return true;
     }
 
     private List<FriendView.Friend> readFriends() {
@@ -361,8 +375,10 @@ public final class Social {
         return Handles.take(lib, s);
     }
 
+    /** Any Discord friend, with or without Chain Link. */
     public Optional<FriendView.Friend> friend(long discordId) {
-        return friends().stream().filter(f -> f.discordId() == discordId).findFirst();
+        if (!refreshFriends()) return Optional.empty();
+        return cachedAll.stream().filter(f -> f.discordId() == discordId).findFirst();
     }
 
     /** A friend's Minecraft name, when known (for their skin head). */

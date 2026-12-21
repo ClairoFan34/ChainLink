@@ -57,6 +57,16 @@ public final class FriendView {
                 .toList();
     }
 
+    /**
+     * The rest of the friends list: friends {@link #chainLinkOnly} leaves out, so the two lists never overlap and
+     * together hold every friend. Some of these may have Chain Link and just haven't been seen running it yet.
+     */
+    public static List<Friend> withoutChainLink(List<Friend> friends, java.util.Set<Long> seenThisSession) {
+        java.util.Set<Long> with = new java.util.HashSet<>();
+        for (Friend f : chainLinkOnly(friends, seenThisSession)) with.add(f.discordId());
+        return friends.stream().filter(f -> !with.contains(f.discordId())).toList();
+    }
+
     /** Groups in display order, empty groups left out. Invites first, then by name, within a group. */
     public static List<Group> group(List<Friend> friends, String search) {
         String q = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);

@@ -23,12 +23,15 @@ import java.util.Set;
 
 /**
  * The friends list: Discord friends grouped into Playing, In Minecraft, Online and Offline, with Join buttons
- * for open invites and Invite buttons while you host. Drawn in the Ore UI style. All data is in memory.
+ * for open invites and Invite buttons while you host. A toggle at the top switches between friends who have
+ * Chain Link and the rest of your Discord friends. Drawn in the Ore UI style. All data is in memory.
  */
 public final class FriendsScreen extends Screen {
     private static final int NAV = 22, ROW = 28, HEADER = 14, SIDE = 150, PAD = 8;
     /** Friends invited while this game runs, so rows can say "Invited". Memory only. */
     static final Set<Long> INVITED = new HashSet<>();
+    /** Whether the list shows friends without Chain Link. Kept while the game runs so reopening keeps the choice. */
+    private static boolean showOthers;
 
     private final Screen parent;
     private EditBox search;
@@ -46,7 +49,8 @@ public final class FriendsScreen extends Screen {
     @Override
     protected void init() {
         String typed = search == null ? "" : search.getValue();
-        search = new EditBox(font, PAD + 4, NAV + PAD + 4, listWidth() - 8, 16, Component.translatable("chainlink.friends.search"));
+        search = new EditBox(font, PAD + 4, NAV + PAD + 4, listWidth() - 8 - toggleWidth() - 4, 16,
+                Component.translatable("chainlink.friends.search"));
         search.setHint(Component.translatable("chainlink.friends.search"));
         search.setValue(typed);
         search.setResponder(s -> scroll = 0);
@@ -55,6 +59,14 @@ public final class FriendsScreen extends Screen {
 
     private int listWidth() {
         return width - SIDE - PAD * 3;
+    }
+
+    private int segmentWidth(boolean others) {
+        return font.width(Component.translatable(others ? "chainlink.friends.filter.others" : "chainlink.friends.filter.chainlink")) + 14;
+    }
+
+    private int toggleWidth() {
+        return segmentWidth(false) + segmentWidth(true);
     }
 
     // ---- rendering ----
@@ -73,6 +85,7 @@ public final class FriendsScreen extends Screen {
         if (session.phase() != DiscordSession.Phase.READY) {
             drawSignIn(g, mouseX, mouseY, lx, ly + 28, lw, session);
         } else {
+            drawToggle(g, mouseX, mouseY, lx + lw - 4 - toggleWidth(), ly + 4);
             drawList(g, mouseX, mouseY, lx, ly + 26, lw, lh - 26);
         }
         super.render(g, mouseX, mouseY, partialTick); // the search box
@@ -121,10 +134,26 @@ public final class FriendsScreen extends Screen {
                 !busy, () -> DiscordSession.get().start());
     }
 
+    /** Two buttons side by side; the selected one is green. Clicking switches the list. */
+    private void drawToggle(GuiGraphics g, int mx, int my, int x, int y) {
+        int w1 = segmentWidth(false), w2 = segmentWidth(true);
+        segment(g, mx, my, x, y, w1, Component.translatable("chainlink.friends.filter.chainlink"), !showOthers, false);
+        segment(g, mx, my, x + w1, y, w2, Component.translatable("chainlink.friends.filter.others"), showOthers, true);
+    }
+
+    private void segment(GuiGraphics g, int mx, int my, int x, int y, int w, Component label, boolean selected, boolean others) {
+        boolean hovered = !selected && Ore.inside(mx, my, x, y, w, 16);
+        Ore.button(g, font, x, y, w, 16, label, selected ? Ore.Style.GREEN : Ore.Style.LIGHT, hovered, true);
+        if (!selected) hits.add(new Hit(x, y, w, 16, () -> {
+            showOthers = others;
+            scroll = 0;
+        }));
+    }
+
     private void drawList(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
         Social social = Social.get();
         boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
-        List<FriendView.Group> groups = FriendView.group(social.friends(), search.getValue());
+        List<FriendView.Group> groups = FriendView.group(showOthers ? social.otherFriends() : social.friends(), search.getValue());
 
         int total = 0;
         for (FriendView.Group grp : groups) total += HEADER + grp.friends().size() * ROW;
@@ -134,7 +163,8 @@ public final class FriendsScreen extends Screen {
         int cy = y - scroll;
         if (groups.isEmpty()) {
             int ty = cy + 8;
-            for (var seq : font.split(Component.translatable("chainlink.friends.empty"), w - 20)) {
+            String empty = showOthers ? "chainlink.friends.empty_others" : "chainlink.friends.empty";
+            for (var seq : font.split(Component.translatable(empty), w - 20)) {
                 g.drawString(font, seq, x + 10, ty, Ore.MUTED, false);
                 ty += 10;
             }
@@ -279,6 +309,7 @@ public final class FriendsScreen extends Screen {
     // ---- text ----
 
     private static String sectionLabel(FriendView.Section s) {
+        if (showOthers && s == FriendView.Section.ONLINE) return Component.translatable("chainlink.section.online_discord").getString();
         return Component.translatable("chainlink.section." + s.name().toLowerCase(Locale.ROOT)).getString();
     }
 
@@ -295,8 +326,8 @@ public final class FriendsScreen extends Screen {
                 yield text + mc;
             }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
-            case ONLINE -> "Closed Minecraft" + mc;
-            case OFFLINE -> "Offline" + mc;
+            case ONLINE -> (showOthers ? "Not seen with Chain Link yet" : "Closed Minecraft") + mc;
+            case OFFLINE -> "Offline or appearing offline" + mc;
         };
     }
 
@@ -306,7 +337,11 @@ public final class FriendsScreen extends Screen {
         status = Component.translatable("chainlink.friends.inviting", f.displayName());
         Social.get().invite(f.discordId(), result -> {
             if (result == Social.InviteResult.SENT) INVITED.add(f.discordId());
-            status = Component.translatable("chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT), f.displayName());
+            // Friends who are offline, or appear offline, still get the invite in Discord; say so.
+            String key = result == Social.InviteResult.SENT && f.section() == FriendView.Section.OFFLINE
+                    ? "chainlink.invite.result.sent_offline"
+                    : "chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT);
+            status = Component.translatable(key, f.displayName());
         });
     }
 
