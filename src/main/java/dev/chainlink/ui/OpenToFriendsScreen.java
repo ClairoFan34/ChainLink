@@ -212,7 +212,7 @@ public final class OpenToFriendsScreen extends Screen {
         if (!open && lan != null) {
             g.drawString(font, Component.translatable("lanServer.otherPlayers"), x, cy, Ore.MUTED, false);
             cy += 12;
-            // Ore UI-style rows: label on the left, the control on the right.
+            // Game mode and port: label on the left, the control on the right.
             g.drawString(font, Component.translatable("selectWorld.gameMode"), x, cy + 6, Ore.WHITE, false);
             int sx = x + w - 90;
             Ore.box(g, sx, cy, 90, 20, Ore.BLACK);
@@ -224,9 +224,9 @@ public final class OpenToFriendsScreen extends Screen {
             hits.add(new Hit(sx, cy, 45, 20, () -> cycleGameMode(-1)));
             hits.add(new Hit(sx + 45, cy, 45, 20, () -> cycleGameMode(1)));
             cy += 24;
-            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 36),
-                    x, cy + 6, Ore.WHITE, false);
-            Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 3, lan.allowCommands);
+            Ore.checkbox(g, font, x, cy + 4, lan.allowCommands);
+            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 18),
+                    x + 16, cy + 6, Ore.WHITE, false);
             hits.add(new Hit(x, cy, w, 20, () -> lan.allowCommands = !lan.allowCommands));
             cy += 24;
             g.drawString(font, Component.translatable("lanServer.port"), x, cy + 6, Ore.WHITE, false);
@@ -282,9 +282,9 @@ public final class OpenToFriendsScreen extends Screen {
         if (dev.chainlink.share.ChannelPost.supported()) {
             var hook = dev.chainlink.share.ChannelPost.webhook();
             if (hook.isPresent()) {
-                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - Ore.TOGGLE_W - 6),
-                        x, cy + 4, Ore.WHITE, false);
-                Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 1, postToChannel);
+                Ore.checkbox(g, font, x, cy + 2, postToChannel);
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18),
+                        x + 16, cy + 4, Ore.WHITE, false);
                 hits.add(new Hit(x, cy, w, 16, () -> postToChannel = !postToChannel));
             } else {
                 button(g, mx, my, x, cy, w, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
