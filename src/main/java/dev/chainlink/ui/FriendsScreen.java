@@ -247,7 +247,7 @@ public final class FriendsScreen extends Screen {
                     Ore.Style.LIGHT, true, () -> invite(f));
         } else if (needName) {
             // Looks like any other Invite; the Minecraft name is only asked for once the host clicks it.
-            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invite"), Ore.Style.LIGHT, true,
+            button(g, mx, my, bx, by, bw, bh, Component.translatable(messages ? "chainlink.friends.invite" : "chainlink.friends.allow"), Ore.Style.LIGHT, true,
                     () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName(), () -> invite(f))));
         }
     }
