@@ -41,7 +41,7 @@ Both carry Discord's library for Windows and macOS.
 - The whitelist goes on before anyone can join, and Chain Link won't share the link while it's off.
 - Clear warnings if guests can use commands (Allow Cheats on) or if account checks are off (offline mode), with a one-click **Fix** where possible.
 - **Who can join**: add or remove players by Minecraft name. Removing someone disconnects them.
-- *Pre-release:* **Each world remembers its own friends.** Minecraft shares one whitelist across all your worlds, so a friend allowed on one world could join any other. Chain Link now keeps a list per world (saved inside the world's folder) and puts it back when that world loads. **Open to friends** ticks the friends who were allowed last time, and someone you removed can be invited again later.
+- *Pre-release:* **Each world remembers its own friends.** Minecraft shares one whitelist across all your worlds, so a friend allowed on one world could join any other. Chain Link now keeps a list per world (saved inside the world's folder) and puts it back when that world loads. **Open to friends** ticks the friends who were allowed last time. If you remove a friend, their row offers **Invite** again right away.
 
 ### Discord friends
 - **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons.
@@ -52,7 +52,7 @@ Both carry Discord's library for Windows and macOS.
 - *Pre-release:* **Chain Link / Others** switch next to the search box. *Others* lists your Discord friends who don't use Chain Link, so you can invite them too.
 - *Pre-release:* **Invite offline friends.** Give them a Minecraft name and the invite waits for them in Discord.
 - *Pre-release:* If you play through Prism Launcher or MultiMC, Discord can start the game for you when you accept an invite while Minecraft is closed.
-- *Pre-release:* the Chain Link menu resizes to fit your game window.
+- *Pre-release:* the friends menu uses the full width of your window, so wider windows show more of each name and status.
 
 ### Settings (Pre-release)
 The **Settings** tab at the top of the Chain Link menu has two switches, saved in `config/chainlink.properties`:
