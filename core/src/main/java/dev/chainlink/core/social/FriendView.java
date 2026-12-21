@@ -83,4 +83,18 @@ public final class FriendView {
         }
         return out;
     }
+
+    /**
+     * Whether a Discord name is a nickname, that is, not just the player's Minecraft name. Case, spaces and
+     * punctuation don't count, so "Steve", "steve" and "Ste_ve" are the same name. Unknown Minecraft name: false.
+     */
+    public static boolean isNickname(String discordName, Optional<String> minecraftName) {
+        if (discordName == null || minecraftName == null || minecraftName.isEmpty()) return false;
+        String nick = plain(discordName);
+        return !nick.isEmpty() && !nick.equals(plain(minecraftName.get()));
+    }
+
+    private static String plain(String name) {
+        return name.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(java.util.Locale.ROOT);
+    }
 }

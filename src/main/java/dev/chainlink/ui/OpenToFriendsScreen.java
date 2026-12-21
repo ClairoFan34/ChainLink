@@ -163,8 +163,10 @@ public final class OpenToFriendsScreen extends Screen {
                 g.drawString(font, Ore.fit(font, f.displayName(), w - 140), x + 40, cy + 7, offline ? Ore.MUTED : Ore.WHITE, false);
                 boolean rowVisible = cy >= top && cy + ROW - 2 <= bottom;
                 if (f.minecraftName().isPresent()) {
-                    String n = f.minecraftName().get();
-                    g.drawString(font, n, x + w - 6 - font.width(n), cy + 7, Ore.MUTED, false);
+                    if (FriendView.isNickname(f.displayName(), f.minecraftName())) {
+                        String n = f.minecraftName().get();
+                        g.drawString(font, n, x + w - 6 - font.width(n), cy + 7, Ore.MUTED, false);
+                    }
                     if (rowVisible) hits.add(new Hit(x, cy, w, ROW - 2, () -> toggle(f.discordId())));
                 } else if (rowVisible) {
                     button(g, mx, my, x + w - 66, cy + 2, 62, 18, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,

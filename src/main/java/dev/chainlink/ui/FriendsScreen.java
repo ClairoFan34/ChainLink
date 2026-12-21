@@ -348,7 +348,8 @@ public final class FriendsScreen extends Screen {
     }
 
     private static String subtitle(FriendView.Friend f) {
-        String mc = f.minecraftName().map(n -> " · " + n).orElse("");
+        // The Minecraft name only adds something when the Discord name above it is a nickname.
+        String mc = FriendView.isNickname(f.displayName(), f.minecraftName()) ? " · " + f.minecraftName().get() : "";
         return switch (f.section()) {
             case PLAYING -> {
                 String text = f.where().map(w -> w.text).orElse("Playing");
