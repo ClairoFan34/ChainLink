@@ -81,4 +81,14 @@ class FriendViewTest {
         assertEquals(all.size(), FriendView.chainLinkOnly(all, java.util.Set.of(2L)).size()
                 + FriendView.withoutChainLink(all, java.util.Set.of(2L)).size());
     }
+
+    @Test
+    void nicknameOnlyWhenDiscordNameDiffersFromMinecraftName() {
+        assertTrue(FriendView.isNickname("ImShur", Optional.of("Shurberry")));
+        assertFalse(FriendView.isNickname("Shurberry", Optional.of("Shurberry")));
+        assertFalse(FriendView.isNickname("shurberry", Optional.of("Shurberry")));
+        assertFalse(FriendView.isNickname("Shur Berry", Optional.of("Shur_berry")));
+        assertFalse(FriendView.isNickname("ImShur", Optional.empty()));
+        assertFalse(FriendView.isNickname("", Optional.of("Shurberry")));
+    }
 }

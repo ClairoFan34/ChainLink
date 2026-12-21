@@ -80,6 +80,7 @@ public final class ChainLinkClient {
             }
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onClientTick);
+        NeoForge.EVENT_BUS.addListener(dev.chainlink.ui.Nicknames::onRenderNameTag);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStarted);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onLoggingOut);

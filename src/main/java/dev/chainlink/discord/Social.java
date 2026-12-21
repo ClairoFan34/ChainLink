@@ -488,6 +488,28 @@ public final class Social {
                 .or(() -> knownNames().get(discordId));
     }
 
+    private Map<String, String> nicknames = Map.of();
+    private long nicknamesAt = -1;
+
+    /**
+     * The Discord name of the friend playing as this Minecraft name, when it's a nickname (differs from the
+     * Minecraft name), for nametags and the player list. Empty for strangers and when Discord isn't connected.
+     */
+    public Optional<String> nicknameFor(String minecraftName) {
+        if (minecraftName == null || !refreshFriends()) return Optional.empty();
+        if (nicknamesAt != cachedAt) {
+            Map<String, String> map = new HashMap<>();
+            for (FriendView.Friend f : cachedAll) {
+                if (FriendView.isNickname(f.displayName(), f.minecraftName())) {
+                    map.putIfAbsent(f.minecraftName().get().toLowerCase(java.util.Locale.ROOT), f.displayName());
+                }
+            }
+            nicknames = map;
+            nicknamesAt = cachedAt;
+        }
+        return Optional.ofNullable(nicknames.get(minecraftName.toLowerCase(java.util.Locale.ROOT)));
+    }
+
     /** The host typed a friend's Minecraft name (for friends without Chain Link). Kept in memory only. */
     public Optional<String> setTypedName(long discordId, String raw) {
         String name = SafetyCheck.normaliseMinecraftName(raw);
