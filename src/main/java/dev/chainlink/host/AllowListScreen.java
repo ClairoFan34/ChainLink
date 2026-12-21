@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
-/** "Who can join": the whitelist of the world you're hosting. Add by Minecraft name, remove with one click. */
+/** "Who can join": the whitelist of the world you're hosting (each world keeps its own, see WorldAllowLists). Add by Minecraft name, remove with one click. */
 public final class AllowListScreen extends Screen {
     private static final int ROW = 22;
     private final Screen parent;
@@ -90,7 +90,8 @@ public final class AllowListScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
-        g.drawCenteredString(font, Component.translatable("chainlink.allow.subtitle"), width / 2, 22, 0xAAAAAA);
+        String world = HostSafety.server().map(srv -> srv.getWorldData().getLevelName()).orElse("this world");
+        g.drawCenteredString(font, Component.translatable("chainlink.allow.subtitle", world), width / 2, 22, 0xAAAAAA);
         List<HostSafety.Allowed> rows = HostSafety.allowed();
         int left = width / 2 - 150;
         int maxRows = Math.max(1, (height - 64 - 70) / ROW);
