@@ -38,6 +38,8 @@ public final class FriendsScreen extends Screen {
     private int scroll;
     private Component status = Component.empty();
     private final List<Hit> hits = new ArrayList<>();
+    /** Names on the whitelist this frame, compared case-insensitively. */
+    private final Set<String> allowedNow = new HashSet<>();
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
@@ -153,6 +155,8 @@ public final class FriendsScreen extends Screen {
     private void drawList(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
         Social social = Social.get();
         boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
+        allowedNow.clear();
+        if (hosting) for (HostSafety.Allowed a : HostSafety.allowed()) allowedNow.add(SafetyCheck.nameKey(a.name()));
         List<FriendView.Group> groups = FriendView.group(showOthers ? social.otherFriends() : social.friends(), search.getValue());
 
         int total = 0;
@@ -221,7 +225,7 @@ public final class FriendsScreen extends Screen {
         if (f.hasInvite()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
                     () -> Social.get().accept(f.discordId()));
-        } else if (hosting && INVITED.contains(f.discordId())) {
+        } else if (hosting && stillInvited(f)) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invited"), Ore.Style.DARK, false, () -> {});
         } else if (hosting && f.minecraftName().isPresent()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invite"), Ore.Style.LIGHT, true,
@@ -230,6 +234,17 @@ public final class FriendsScreen extends Screen {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
                     () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
         }
+    }
+
+    /**
+     * "Invited" only while the friend is still allowed on the world. Once the host removes them (or /whitelist
+     * removes them), the row offers Invite again, and inviting puts them back on the whitelist.
+     */
+    private boolean stillInvited(FriendView.Friend f) {
+        if (!INVITED.contains(f.discordId())) return false;
+        if (f.minecraftName().isPresent() && allowedNow.contains(SafetyCheck.nameKey(f.minecraftName().get()))) return true;
+        INVITED.remove(f.discordId());
+        return false;
     }
 
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y) {
