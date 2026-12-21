@@ -15,10 +15,10 @@ import java.util.Properties;
  * between games. Holds no secrets and nothing about friends.
  *
  * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
- * @param messageInvites send invites as Discord messages. Off by default: Invite then only whitelists the friend.
+ * @param messageInvites send invites as Discord messages. On by default. Off: Invite only whitelists the friend.
  */
 public record Settings(boolean discordStatus, boolean messageInvites) {
-    public static final Settings DEFAULTS = new Settings(true, false);
+    public static final Settings DEFAULTS = new Settings(true, true);
 
     static final String STATUS_KEY = "discordStatus";
     static final String INVITES_KEY = "discordMessageInvites";
