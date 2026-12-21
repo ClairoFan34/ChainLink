@@ -12,14 +12,21 @@ public final class NamePromptScreen extends Screen {
     private final Screen parent;
     private final long discordId;
     private final String friendName;
+    /** Runs after a valid name is saved, e.g. to send the invite the host asked for. May be null. */
+    private final Runnable afterSave;
     private EditBox box;
     private Component error = Component.empty();
 
     public NamePromptScreen(Screen parent, long discordId, String friendName) {
+        this(parent, discordId, friendName, null);
+    }
+
+    public NamePromptScreen(Screen parent, long discordId, String friendName, Runnable afterSave) {
         super(Component.translatable("chainlink.name.title", friendName));
         this.parent = parent;
         this.discordId = discordId;
         this.friendName = friendName;
+        this.afterSave = afterSave;
     }
 
     @Override
@@ -29,7 +36,7 @@ public final class NamePromptScreen extends Screen {
         box.setMaxLength(16);
         box.setHint(Component.translatable("chainlink.allow.hint"));
         addRenderableWidget(box);
-        addRenderableWidget(Button.builder(Component.translatable("chainlink.name.save"), b -> save())
+        addRenderableWidget(Button.builder(Component.translatable(afterSave == null ? "chainlink.name.save" : "chainlink.friends.invite"), b -> save())
                 .bounds(cx - 100, height / 2 + 16, 98, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), b -> onClose())
                 .bounds(cx + 2, height / 2 + 16, 98, 20).build());
@@ -37,8 +44,10 @@ public final class NamePromptScreen extends Screen {
     }
 
     private void save() {
-        if (Social.get().setTypedName(discordId, box.getValue()).isPresent()) onClose();
-        else error = Component.translatable("chainlink.allow.result.invalid_name", box.getValue());
+        if (Social.get().setTypedName(discordId, box.getValue()).isPresent()) {
+            onClose();
+            if (afterSave != null) afterSave.run();
+        } else error = Component.translatable("chainlink.allow.result.invalid_name", box.getValue());
     }
 
     @Override
