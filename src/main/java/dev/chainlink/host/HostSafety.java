@@ -24,8 +24,8 @@ import java.util.concurrent.CompletableFuture;
  * Who may join the host's world, and whether the world is safe to share.
  *
  * <p>Reads are cheap snapshots; every change runs on the server thread. Nothing here may throw into the game.
- * The whitelist itself is Minecraft's own ({@code whitelist.json} in the instance folder), so it is shared by all
- * of the host's worlds and also works with /whitelist.
+ * The whitelist itself is Minecraft's own ({@code whitelist.json} in the instance folder) and works with /whitelist.
+ * Minecraft shares that file between all worlds, so {@link WorldAllowLists} swaps in each world's own list.
  */
 public final class HostSafety {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/safety");
@@ -39,6 +39,7 @@ public final class HostSafety {
 
     /** From IntegratedServerMixin, at the start of Open to LAN. */
     public static void beforePublish(IntegratedServer server) {
+        WorldAllowLists.onWorldLoaded(server); // normally done when the world loaded; this makes sure
         try {
             PlayerList list = server.getPlayerList();
             list.setUsingWhiteList(true);
@@ -129,6 +130,7 @@ public final class HostSafety {
                 UserWhiteList wl = s.getPlayerList().getWhiteList();
                 if (wl.isWhiteListed(profile)) return AddResult.ALREADY_ALLOWED;
                 wl.add(new UserWhiteListEntry(profile));
+                WorldAllowLists.save(s);
                 return AddResult.ADDED;
             }, s);
         }).exceptionally(t -> {
@@ -148,6 +150,7 @@ public final class HostSafety {
                     wl.remove(e);
                 }
             }
+            WorldAllowLists.save(s);
             ServerPlayer online = s.getPlayerList().getPlayer(id);
             if (online != null) {
                 online.connection.disconnect(Component.translatable("multiplayer.disconnect.not_whitelisted"));

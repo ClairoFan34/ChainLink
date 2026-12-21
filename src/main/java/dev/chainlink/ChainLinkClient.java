@@ -39,6 +39,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +80,7 @@ public final class ChainLinkClient {
             }
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onClientTick);
+        NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStarted);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStopping);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onRegisterCommands);
@@ -138,7 +140,12 @@ public final class ChainLinkClient {
         }
     }
 
+    private static void onServerStarted(ServerStartedEvent event) {
+        dev.chainlink.host.WorldAllowLists.onWorldLoaded(event.getServer());
+    }
+
     private static void onServerStopping(ServerStoppingEvent event) {
+        dev.chainlink.host.WorldAllowLists.onWorldStopping(event.getServer());
         LINK.close();
     }
 

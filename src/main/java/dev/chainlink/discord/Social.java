@@ -9,6 +9,7 @@ import dev.chainlink.core.social.FriendView;
 import dev.chainlink.core.social.InviteBook;
 import dev.chainlink.core.social.Presence;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.settings.ChainLinkSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -63,6 +64,8 @@ public final class Social {
     private String lastPresenceSignature = "";
     private long lastPresenceAt;
     private boolean presenceConfirmed;
+    /** Whether Chain Link has put anything in the player's Discord status since connecting. */
+    private boolean presenceShown;
     private final List<Runnable> afterPresence = new ArrayList<>();
 
     /** Player counts of friends' open worlds, from their Discord party. Memory only. */
@@ -110,6 +113,7 @@ public final class Social {
     void onReady(DiscordNative lib, Memory client) {
         attach(lib, client);
         lastPresenceSignature = "";
+        presenceShown = false; // a fresh connection starts with an empty status
     }
 
     /** A join that arrives while the game is still loading waits here until the main menu is up. */
@@ -142,6 +146,10 @@ public final class Social {
         safely("presence", () -> {
             invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);
             dropClosedWorlds();
+            if (!ChainLinkSettings.discordStatus()) {
+                hidePresence();
+                return;
+            }
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
             if (hosting && partyId == null) partyId = Presence.newPartyId();
@@ -162,6 +170,26 @@ public final class Social {
             lastPresenceAt = now;
             publish(where, details, hosting ? partyId : null, players, max, address);
         });
+    }
+
+    /** Discord status is off in settings: take Chain Link out of the player's Discord status, once. */
+    private void hidePresence() {
+        partyId = null;
+        presenceConfirmed = false;
+        lastPresenceSignature = "";
+        afterPresence.clear();
+        if (!presenceShown) return;
+        presenceShown = false;
+        lib.Discord_Client_ClearRichPresence(client);
+        LOG.info("Discord status is off in Chain Link settings; cleared it");
+    }
+
+    /** A setting changed: show or hide the Discord status right away instead of on the next change. */
+    public void settingsChanged() {
+        if (!ready()) return;
+        lastPresenceSignature = "";
+        lastPresenceAt = 0;
+        tick();
     }
 
     private void publish(Presence.Where where, String details, String party, int players, int max, String joinSecret) {
@@ -189,6 +217,7 @@ public final class Social {
                 lib.Discord_Activity_SetSupportedPlatforms(activity, DiscordNative.PLATFORM_DESKTOP);
             }
             presenceConfirmed = false;
+            presenceShown = true;
             DiscordNative.ResultCallback cb = (result, ud) -> safely("presence result", () -> {
                 String error = resultError(result);
                 if (error != null) {
@@ -458,10 +487,15 @@ public final class Social {
 
     // ---- sending invites (host) ----
 
-    public enum InviteResult { SENT, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED }
+    /**
+     * SENT: whitelisted and invited by Discord message. ALLOWED: whitelisted only, because message invites are off
+     * in settings. STATUS_OFF: whitelisted only, because a Discord invite needs the Discord status, which is off.
+     */
+    public enum InviteResult { SENT, ALLOWED, STATUS_OFF, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED }
 
     /**
-     * Whitelists the friend first, then sends the Discord invite. The whitelist is always on before any invite.
+     * Whitelists the friend first, then sends the Discord invite if message invites are on in settings. The whitelist
+     * is always on before any invite. With message invites off, nothing is sent in Discord.
      */
     public void invite(long discordId, Consumer<InviteResult> done) {
         if (!ready() || !ChainLinkClient.LINK.current().isOpen() || !HostSafety.sharingAllowed()) {
@@ -476,6 +510,16 @@ public final class Social {
         HostSafety.allow(name.get()).thenAccept(added -> Minecraft.getInstance().execute(() -> {
             if (added != HostSafety.AddResult.ADDED && added != HostSafety.AddResult.ALREADY_ALLOWED) {
                 done.accept(added == HostSafety.AddResult.NOT_FOUND ? InviteResult.NOT_FOUND : InviteResult.FAILED);
+                return;
+            }
+            dev.chainlink.host.WorldAllowLists.rememberFriend(Minecraft.getInstance().getSingleplayerServer(), name.get(), discordId);
+            if (!ChainLinkSettings.messageInvites()) {
+                done.accept(InviteResult.ALLOWED);
+                return;
+            }
+            if (!ChainLinkSettings.discordStatus()) {
+                // Discord only delivers an invite to a world that's in the sender's status.
+                done.accept(InviteResult.STATUS_OFF);
                 return;
             }
             Runnable send = () -> sendInvite(discordId, done);

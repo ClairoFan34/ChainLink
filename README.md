@@ -39,6 +39,11 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Friends' worlds** section in the Multiplayer menu showing worlds you've been invited to.
 - Sign in with Discord once. Your sign-in is kept in your system's password store (Credential Manager on Windows, Keychain on macOS), and you can sign out at any time.
 
+### Settings
+The **Settings** tab at the top of the Chain Link menu has two switches, saved in `config/chainlink.properties`:
+- **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list, and Discord invites need it.
+- **Send invites as Discord messages** (off by default). Discord delivers every invite as a DM, so while this is off, **Allow** (the Invite button) only adds the friend to your whitelist and copies the join link for you to send.
+
 ### Post to a Discord channel (in `main`, not yet in the 0.1.0-alpha download)
 - Paste a channel webhook and Chain Link posts the join link there when you click **Post link** or tick the box when opening your world. The webhook is stored in your password store and never shown.
 - If you play through Prism Launcher or MultiMC, Discord can start the game for you when you accept an invite while Minecraft is closed.

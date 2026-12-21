@@ -10,14 +10,14 @@ import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 
 /**
- * The bar across the top of every Chain Link page: chain icon, underlined title, the Friends and Your world tabs,
+ * The bar across the top of every Chain Link page: chain icon, underlined title, the Friends, Your world and Settings tabs,
  * the Discord name and a close button. Switching tabs swaps the page under the same bar and keeps the screen the
  * menu was opened from, so closing always goes back there.
  */
 public final class ChainLinkNav {
     public static final int HEIGHT = 22;
 
-    public enum Tab { FRIENDS, WORLD }
+    public enum Tab { FRIENDS, WORLD, SETTINGS }
 
     /** Where a page registers a clickable area. */
     public interface Hits {
@@ -29,6 +29,7 @@ public final class ChainLinkNav {
     /** The page for a tab. Your world shows the hosting panel once the world is open, otherwise the open page. */
     public static Screen page(Tab tab, Screen root) {
         if (tab == Tab.FRIENDS) return new FriendsScreen(root);
+        if (tab == Tab.SETTINGS) return new SettingsScreen(root);
         IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
         return server != null && server.isPublished() ? new HostingScreen(root) : new OpenToFriendsScreen(root);
     }
@@ -46,8 +47,10 @@ public final class ChainLinkNav {
         x += 8;
         x = tab(g, font, mx, my, x, Component.translatable("chainlink.tab.friends"), selected == Tab.FRIENDS, true,
                 () -> mc.setScreen(page(Tab.FRIENDS, root)), hits);
-        tab(g, font, mx, my, x + 4, Component.translatable("chainlink.tab.world"), selected == Tab.WORLD,
+        x = tab(g, font, mx, my, x + 4, Component.translatable("chainlink.tab.world"), selected == Tab.WORLD,
                 mc.getSingleplayerServer() != null, () -> mc.setScreen(page(Tab.WORLD, root)), hits);
+        tab(g, font, mx, my, x + 4, Component.translatable("chainlink.tab.settings"), selected == Tab.SETTINGS, true,
+                () -> mc.setScreen(page(Tab.SETTINGS, root)), hits);
 
         String me = DiscordSession.get().selfName();
         int closeX = width - 22;

@@ -193,6 +193,7 @@ public final class FriendsScreen extends Screen {
         g.drawString(font, name, tx, y + 5, dim ? Ore.MUTED : Ore.WHITE, false);
         int tagX = tx + font.width(name) + 6;
         boolean needName = hosting && f.minecraftName().isEmpty();
+        boolean messages = dev.chainlink.settings.ChainLinkSettings.messageInvites();
         if (f.section() == FriendView.Section.PLAYING) {
             Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.playing"), Ore.GREEN, Ore.WHITE);
         } else if (f.section() == FriendView.Section.IN_MINECRAFT) {
@@ -222,10 +223,11 @@ public final class FriendsScreen extends Screen {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
                     () -> Social.get().accept(f.discordId()));
         } else if (hosting && INVITED.contains(f.discordId())) {
-            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invited"), Ore.Style.DARK, false, () -> {});
+            button(g, mx, my, bx, by, bw, bh, Component.translatable(messages ? "chainlink.friends.invited" : "chainlink.friends.allowed"),
+                    Ore.Style.DARK, false, () -> {});
         } else if (hosting && f.minecraftName().isPresent()) {
-            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invite"), Ore.Style.LIGHT, true,
-                    () -> invite(f));
+            button(g, mx, my, bx, by, bw, bh, Component.translatable(messages ? "chainlink.friends.invite" : "chainlink.friends.allow"),
+                    Ore.Style.LIGHT, true, () -> invite(f));
         } else if (needName) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
                     () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
@@ -336,11 +338,14 @@ public final class FriendsScreen extends Screen {
     private void invite(FriendView.Friend f) {
         status = Component.translatable("chainlink.friends.inviting", f.displayName());
         Social.get().invite(f.discordId(), result -> {
-            if (result == Social.InviteResult.SENT) INVITED.add(f.discordId());
+            boolean whitelistedOnly = result == Social.InviteResult.ALLOWED || result == Social.InviteResult.STATUS_OFF;
+            if (result == Social.InviteResult.SENT || whitelistedOnly) INVITED.add(f.discordId());
+            // No Discord message went out: hand the host the link to send themselves.
+            boolean copied = whitelistedOnly && ChainLinkClient.copyLink() == ChainLinkClient.CopyResult.COPIED;
             // Friends who are offline, or appear offline, still get the invite in Discord; say so.
             String key = result == Social.InviteResult.SENT && f.section() == FriendView.Section.OFFLINE
                     ? "chainlink.invite.result.sent_offline"
-                    : "chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT);
+                    : "chainlink.invite.result." + result.name().toLowerCase(Locale.ROOT) + (whitelistedOnly && !copied ? "_nocopy" : "");
             status = Component.translatable(key, f.displayName());
         });
     }

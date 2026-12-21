@@ -3,9 +3,11 @@ package dev.chainlink.ui;
 import dev.chainlink.ChainLinkClient;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
+import dev.chainlink.core.safety.WorldAllowList;
 import dev.chainlink.core.social.FriendView;
 import dev.chainlink.discord.Social;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.host.WorldAllowLists;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -15,9 +17,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.HttpUtil;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -39,6 +43,30 @@ public final class OpenToFriendsScreen extends Screen {
     public OpenToFriendsScreen(Screen parent) {
         super(Component.translatable("chainlink.open.title"));
         this.parent = parent;
+    }
+
+    /** Ticks the friends who were allowed on this world last time, once, when the screen first opens. */
+    private boolean rememberedPicks;
+
+    @Override
+    protected void init() {
+        super.init();
+        if (rememberedPicks) return;
+        rememberedPicks = true;
+        IntegratedServer server = minecraft.getSingleplayerServer();
+        // Only before opening: once the world is open, ticking someone means sending them another invite.
+        if (server == null || server.isPublished() || !Social.get().ready()) return;
+        List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
+        if (saved.isEmpty()) return;
+        // Friends without Chain Link: bring back the Minecraft name typed for them before, so they can be picked.
+        WorldAllowList.namesByFriend(saved).forEach((id, name) -> {
+            if (Social.get().minecraftName(id).isEmpty()) Social.get().setTypedName(id, name);
+        });
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (FriendView.Friend f : candidates()) names.put(f.discordId(), f.minecraftName().orElse(null));
+        for (long id : WorldAllowList.picks(saved, names)) {
+            if (names.get(id) != null) picked.add(id); // a friend can only be invited once their name is known
+        }
     }
 
     private List<FriendView.Friend> candidates() {
@@ -75,8 +103,9 @@ public final class OpenToFriendsScreen extends Screen {
         int fy = y + h - 30;
         g.fill(x + 1, fy - 4, x + w - 1, y + h - 1, Ore.PICK);
         boolean open = server != null && server.isPublished();
-        Component go = open ? Component.translatable("chainlink.open.notify", picked.size())
-                : Component.translatable("chainlink.open.open_and_notify", picked.size());
+        String verb = dev.chainlink.settings.ChainLinkSettings.messageInvites() ? "notify" : "allow";
+        Component go = open ? Component.translatable("chainlink.open." + verb, picked.size())
+                : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
         int gw = font.width(go) + 24;
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         button(g, mx, my, x + w - gw - 8 - 70, fy, 62, 22, Component.translatable("gui.cancel"), Ore.Style.DARK, true, this::onClose);
@@ -264,16 +293,31 @@ public final class OpenToFriendsScreen extends Screen {
             List<Long> ids = List.copyOf(QUEUE);
             QUEUE.clear();
             int[] sent = {0};
+            int[] allowed = {0};
+            boolean[] statusOff = {false};
             int[] done = {0};
             for (long id : ids) {
                 Social.get().invite(id, r -> {
                     if (r == Social.InviteResult.SENT) {
                         sent[0]++;
                         FriendsScreen.INVITED.add(id);
+                    } else if (r == Social.InviteResult.ALLOWED || r == Social.InviteResult.STATUS_OFF) {
+                        // Whitelisted, but no Discord message was sent (message invites or Discord status are off).
+                        allowed[0]++;
+                        statusOff[0] |= r == Social.InviteResult.STATUS_OFF;
+                        FriendsScreen.INVITED.add(id);
                     }
                     if (++done[0] == ids.size()) {
+                        Component text;
+                        if (allowed[0] > 0) {
+                            boolean copied = ChainLinkClient.copyLink() == ChainLinkClient.CopyResult.COPIED;
+                            text = Component.translatable((statusOff[0] ? "chainlink.open.allowed_status_off" : "chainlink.open.allowed")
+                                    + (copied ? "" : "_nocopy"), allowed[0]);
+                        } else {
+                            text = Component.translatable("chainlink.open.sent", sent[0], ids.size());
+                        }
                         SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                                Component.literal("Chain Link"), Component.translatable("chainlink.open.sent", sent[0], ids.size()));
+                                Component.literal("Chain Link"), text);
                     }
                 });
             }
