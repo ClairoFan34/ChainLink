@@ -26,7 +26,6 @@ import dev.chainlink.host.HostSafety;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -303,38 +302,17 @@ public final class ChainLinkClient {
             event.addListener(Button.builder(Component.translatable("chainlink.button.friends"),
                             b -> mc.setScreen(new FriendsScreen(screen)))
                     .bounds(6, 6, 100, 20).build());
-            if (mc.getSingleplayerServer() == null) return;
-            if (!mc.getSingleplayerServer().isPublished()) {
-                Button lan = findOpenToLanButton(event);
-                var openToFriends = Button.builder(Component.translatable("chainlink.world.open_button"),
-                        b -> mc.setScreen(new OpenToFriendsScreen(screen)));
-                if (lan != null) {
-                    // Take over vanilla's "Open to LAN" slot. e4mc adds no pause menu buttons of its own: it starts
-                    // its tunnel when the world is published, which "Open to friends" does.
-                    openToFriends.bounds(lan.getX(), lan.getY(), lan.getWidth(), lan.getHeight());
-                    event.removeListener(lan);
-                } else {
-                    openToFriends.bounds(6, screen.height - 26, 140, 20);
-                }
-                event.addListener(openToFriends.build());
-                return;
-            }
-            if (LINK.current().isOpen()) {
-                boolean allowed = HostSafety.sharingAllowed();
-                Button copy = Button.builder(Component.translatable("chainlink.button.copy"), b ->
-                                b.setMessage(Component.translatable(copyLink() == CopyResult.COPIED
-                                        ? "chainlink.button.copied" : "chainlink.copy.blocked_short")))
-                        .bounds(6, screen.height - 26, 140, 20).build();
-                copy.active = allowed;
-                if (!allowed) copy.setTooltip(Tooltip.create(Component.translatable("chainlink.copy.blocked")));
-                event.addListener(copy);
-            }
-            var host = mc.getGameProfile();
-            long guests = HostSafety.allowed().stream()
-                    .filter(a -> host == null || !a.id().equals(host.getId())).count();
-            Component hostingLabel = Component.translatable("chainlink.button.hosting", guests);
-            event.addListener(Button.builder(hostingLabel, b -> mc.setScreen(new HostingScreen(screen)))
-                    .bounds(6, screen.height - 48, Math.max(140, mc.font.width(hostingLabel) + 16), 20).build());
+            // Nothing goes in the bottom-left corner: the world's hosting panel and join link live under
+            // Friends > Your world. The only extra button is Open to friends, in vanilla's Open to LAN slot.
+            if (mc.getSingleplayerServer() == null || mc.getSingleplayerServer().isPublished()) return;
+            Button lan = findOpenToLanButton(event);
+            if (lan == null) return; // another mod moved it; Open to friends is still under Friends > Your world
+            // e4mc adds no pause menu buttons of its own: it starts its tunnel when the world is published,
+            // which Open to friends does.
+            event.removeListener(lan);
+            event.addListener(Button.builder(Component.translatable("chainlink.world.open_button"),
+                            b -> mc.setScreen(new OpenToFriendsScreen(screen)))
+                    .bounds(lan.getX(), lan.getY(), lan.getWidth(), lan.getHeight()).build());
         } catch (Throwable t) {
             LOG.debug("Could not add pause menu buttons (ignored)", t);
         }
@@ -363,7 +341,7 @@ public final class ChainLinkClient {
     private static void onScreenRender(ScreenEvent.Render.Post event) {
         if (!(event.getScreen() instanceof PauseScreen screen) || lastWarnings.isEmpty()) return;
         try {
-            int y = screen.height - 62 - 10 * (lastWarnings.size() - 1);
+            int y = screen.height - 16 - 10 * (lastWarnings.size() - 1);
             for (SafetyCheck.Warning w : lastWarnings) {
                 event.getGuiGraphics().drawString(Minecraft.getInstance().font,
                         Component.translatable("chainlink.short." + w.name().toLowerCase(Locale.ROOT)), 6, y, 0xFF5555);
