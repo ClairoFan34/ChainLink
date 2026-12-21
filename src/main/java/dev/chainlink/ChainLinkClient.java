@@ -34,6 +34,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
@@ -304,9 +305,18 @@ public final class ChainLinkClient {
                     .bounds(6, 6, 100, 20).build());
             if (mc.getSingleplayerServer() == null) return;
             if (!mc.getSingleplayerServer().isPublished()) {
-                event.addListener(Button.builder(Component.translatable("chainlink.world.open_button"),
-                                b -> mc.setScreen(new OpenToFriendsScreen(screen)))
-                        .bounds(6, screen.height - 26, 140, 20).build());
+                Button lan = findOpenToLanButton(event);
+                var openToFriends = Button.builder(Component.translatable("chainlink.world.open_button"),
+                        b -> mc.setScreen(new OpenToFriendsScreen(screen)));
+                if (lan != null) {
+                    // Take over vanilla's "Open to LAN" slot. e4mc adds no pause menu buttons of its own: it starts
+                    // its tunnel when the world is published, which "Open to friends" does.
+                    openToFriends.bounds(lan.getX(), lan.getY(), lan.getWidth(), lan.getHeight());
+                    event.removeListener(lan);
+                } else {
+                    openToFriends.bounds(6, screen.height - 26, 140, 20);
+                }
+                event.addListener(openToFriends.build());
                 return;
             }
             if (LINK.current().isOpen()) {
@@ -328,6 +338,17 @@ public final class ChainLinkClient {
         } catch (Throwable t) {
             LOG.debug("Could not add pause menu buttons (ignored)", t);
         }
+    }
+
+    /** Vanilla's "Open to LAN" button on the pause menu, or null when it is missing (published, or moved by another mod). */
+    private static Button findOpenToLanButton(ScreenEvent.Init.Post event) {
+        for (var listener : event.getListenersList()) {
+            if (listener instanceof Button b && b.getMessage().getContents() instanceof TranslatableContents t
+                    && "menu.shareToLan".equals(t.getKey())) {
+                return b;
+            }
+        }
+        return null;
     }
 
     /** Clicks on a toast's Join button, in any menu. */
