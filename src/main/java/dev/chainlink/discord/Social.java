@@ -478,6 +478,7 @@ public final class Social {
                 done.accept(added == HostSafety.AddResult.NOT_FOUND ? InviteResult.NOT_FOUND : InviteResult.FAILED);
                 return;
             }
+            dev.chainlink.host.WorldAllowLists.rememberFriend(Minecraft.getInstance().getSingleplayerServer(), name.get(), discordId);
             Runnable send = () -> sendInvite(discordId, done);
             if (presenceConfirmed && partyId != null) send.run();
             else {

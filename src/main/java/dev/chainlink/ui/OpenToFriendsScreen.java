@@ -3,9 +3,11 @@ package dev.chainlink.ui;
 import dev.chainlink.ChainLinkClient;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
+import dev.chainlink.core.safety.WorldAllowList;
 import dev.chainlink.core.social.FriendView;
 import dev.chainlink.discord.Social;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.host.WorldAllowLists;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -15,9 +17,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.HttpUtil;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -39,6 +43,30 @@ public final class OpenToFriendsScreen extends Screen {
     public OpenToFriendsScreen(Screen parent) {
         super(Component.translatable("chainlink.open.title"));
         this.parent = parent;
+    }
+
+    /** Ticks the friends who were allowed on this world last time, once, when the screen first opens. */
+    private boolean rememberedPicks;
+
+    @Override
+    protected void init() {
+        super.init();
+        if (rememberedPicks) return;
+        rememberedPicks = true;
+        IntegratedServer server = minecraft.getSingleplayerServer();
+        // Only before opening: once the world is open, ticking someone means sending them another invite.
+        if (server == null || server.isPublished() || !Social.get().ready()) return;
+        List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
+        if (saved.isEmpty()) return;
+        // Friends without Chain Link: bring back the Minecraft name typed for them before, so they can be picked.
+        WorldAllowList.namesByFriend(saved).forEach((id, name) -> {
+            if (Social.get().minecraftName(id).isEmpty()) Social.get().setTypedName(id, name);
+        });
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (FriendView.Friend f : candidates()) names.put(f.discordId(), f.minecraftName().orElse(null));
+        for (long id : WorldAllowList.picks(saved, names)) {
+            if (names.get(id) != null) picked.add(id); // a friend can only be invited once their name is known
+        }
     }
 
     private List<FriendView.Friend> candidates() {
