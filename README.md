@@ -13,11 +13,20 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Windows** or **macOS**
 - A Discord account, for the friends list and invites (optional: copying the join link works without Discord)
 
+## Downloads
+
+There are two builds on the [Releases](https://github.com/ClairoFan34/ChainLink/releases) page:
+
+- **0.1.0-alpha** (`chainlink-0.1.0-alpha.jar`): the first alpha.
+- **0.1.0-alpha.3 pre-release** (`chainlink-0.1.0-alpha.3.jar`): the newest features, for testing. Features marked *Pre-release* below are only in this build.
+
+Both carry Discord's library for Windows and macOS.
+
 ## Install
 
 1. Install NeoForge 21.1.x for Minecraft 1.21.1.
 2. Download e4mc 6.x for NeoForge 1.21.1 from [Modrinth](https://modrinth.com/mod/e4mc) and put it in your `mods` folder.
-3. Download `chainlink-0.1.0-alpha.jar` from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
+3. Download a Chain Link jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
 4. Start the game. Discord's library is built into the release jar and unpacks itself the first time you sign in.
 
 ## Features
@@ -26,11 +35,13 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Copy join link** from the pause menu. It works even when Discord is down.
 - **Open to friends**: pick friends, review the safety checks, open the world and notify everyone you picked in one step.
 - **Hosting panel**: see who's allowed and who's in your world, remove people, copy the link, or **Close to friends** to shut the link while you keep playing.
+- *Pre-release:* **Post to a Discord channel.** Paste a channel webhook and Chain Link posts the join link there when you click **Post link** or tick the box when opening your world. The webhook is stored in your password store and never shown.
 
 ### Safe by default
 - The whitelist goes on before anyone can join, and Chain Link won't share the link while it's off.
 - Clear warnings if guests can use commands (Allow Cheats on) or if account checks are off (offline mode), with a one-click **Fix** where possible.
 - **Who can join**: add or remove players by Minecraft name. Removing someone disconnects them.
+- *Pre-release:* **Each world remembers its own friends.** Minecraft shares one whitelist across all your worlds, so a friend allowed on one world could join any other. Chain Link now keeps a list per world (saved inside the world's folder) and puts it back when that world loads. **Open to friends** ticks the friends who were allowed last time, and someone you removed can be invited again later.
 
 ### Discord friends
 - **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons.
@@ -38,15 +49,15 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Invite pop-ups** with a Join button (press **J** in game to join the invite on screen).
 - **Friends' worlds** section in the Multiplayer menu showing worlds you've been invited to.
 - Sign in with Discord once. Your sign-in is kept in your system's password store (Credential Manager on Windows, Keychain on macOS), and you can sign out at any time.
+- *Pre-release:* **Chain Link / Others** switch next to the search box. *Others* lists your Discord friends who don't use Chain Link, so you can invite them too.
+- *Pre-release:* **Invite offline friends.** Give them a Minecraft name and the invite waits for them in Discord.
+- *Pre-release:* If you play through Prism Launcher or MultiMC, Discord can start the game for you when you accept an invite while Minecraft is closed.
+- *Pre-release:* the Chain Link menu resizes to fit your game window.
 
-### Settings
+### Settings (Pre-release)
 The **Settings** tab at the top of the Chain Link menu has two switches, saved in `config/chainlink.properties`:
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list, and Discord invites need it.
-- **Send invites as Discord messages** (off by default). Discord delivers every invite as a DM, so while this is off, **Allow** (the Invite button) only adds the friend to your whitelist and copies the join link for you to send.
-
-### Post to a Discord channel (in `main`, not yet in the 0.1.0-alpha download)
-- Paste a channel webhook and Chain Link posts the join link there when you click **Post link** or tick the box when opening your world. The webhook is stored in your password store and never shown.
-- If you play through Prism Launcher or MultiMC, Discord can start the game for you when you accept an invite while Minecraft is closed.
+- **Send invites as Discord messages** (off by default). Discord delivers every invite as a direct message, so while this is off, **Invite** becomes **Allow**: it adds the friend to your whitelist and copies the join link for you to send yourself.
 
 ## Controls
 
@@ -59,7 +70,7 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 
 ## Known limits
 
-- With other launchers (including the official one), Minecraft has to be running already to accept an invite.
+- With other launchers (including the official one), or on 0.1.0-alpha, Minecraft has to be running already to accept an invite.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source
