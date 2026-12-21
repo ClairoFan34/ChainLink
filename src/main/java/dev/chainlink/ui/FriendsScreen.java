@@ -27,7 +27,7 @@ import java.util.Set;
  * Chain Link and the rest of your Discord friends. Drawn in the Ore UI style. All data is in memory.
  */
 public final class FriendsScreen extends Screen {
-    private static final int NAV = 22, ROW = 28, HEADER = 14, SIDE = 150, PAD = 8;
+    private static final int NAV = 22, ROW = 28, HEADER = 14, PAD = 8;
     /** Friends invited while this game runs, so rows can say "Invited". Memory only. */
     static final Set<Long> INVITED = new HashSet<>();
     /** Whether the list shows friends without Chain Link. Kept while the game runs so reopening keeps the choice. */
@@ -57,8 +57,13 @@ public final class FriendsScreen extends Screen {
         addRenderableWidget(search);
     }
 
+    /** Side cards grow with the window (between 150 and 220 wide) so the list gets most of the extra room. */
+    private int side() {
+        return Math.max(150, Math.min(220, width / 4));
+    }
+
     private int listWidth() {
-        return width - SIDE - PAD * 3;
+        return width - side() - PAD * 3;
     }
 
     private int segmentWidth(boolean others) {
@@ -189,25 +194,40 @@ public final class FriendsScreen extends Screen {
         Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), f.minecraftName(), dim);
         int tx = x + 32;
         int buttonsW = 64;
-        String name = Ore.fit(font, f.displayName(), w - 32 - buttonsW - 90 - 90);
-        g.drawString(font, name, tx, y + 5, dim ? Ore.MUTED : Ore.WHITE, false);
-        int tagX = tx + font.width(name) + 6;
+        int bx = x + w - buttonsW - 8, by = y + 5, bw = buttonsW, bh = 18;
+        int lx = bx - 4 - 86;
         boolean needName = hosting && f.minecraftName().isEmpty();
         boolean messages = dev.chainlink.settings.ChainLinkSettings.messageInvites();
-        if (f.section() == FriendView.Section.PLAYING) {
-            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.playing"), Ore.GREEN, Ore.WHITE);
-        } else if (f.section() == FriendView.Section.IN_MINECRAFT) {
-            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.in_minecraft"), Ore.BLUE, Ore.WHITE);
-        } else if (needName) {
-            Ore.tag(g, font, tagX, y + 3, Component.translatable("chainlink.tag.name_needed"), Ore.AMBER, Ore.BLACK);
-        }
-        g.drawString(font, Ore.fit(font, subtitle(f), w - 32 - buttonsW - 16 - 90), tx, y + 16, Ore.MUTED, false);
 
-        int bx = x + w - buttonsW - 8, by = y + 5, bw = buttonsW, bh = 18;
+        // Text gets all the room left of the buttons this row actually shows, so wider windows show more of it.
+        boolean hasMain = f.hasInvite() || (hosting && INVITED.contains(f.discordId()))
+                || (hosting && f.minecraftName().isPresent()) || needName;
+        boolean hasLink = f.link() == FriendView.Link.REQUEST_RECEIVED || f.link() == FriendView.Link.REQUEST_SENT
+                || (f.link() == FriendView.Link.NONE && f.hasChainLink());
+        int textRight = (hasLink ? lx : hasMain ? bx : x + w - 4) - 6;
+
+        Component tag = null;
+        int tagBg = 0, tagFg = Ore.WHITE;
+        if (f.section() == FriendView.Section.PLAYING) {
+            tag = Component.translatable("chainlink.tag.playing");
+            tagBg = Ore.GREEN;
+        } else if (f.section() == FriendView.Section.IN_MINECRAFT) {
+            tag = Component.translatable("chainlink.tag.in_minecraft");
+            tagBg = Ore.BLUE;
+        } else if (needName) {
+            tag = Component.translatable("chainlink.tag.name_needed");
+            tagBg = Ore.AMBER;
+            tagFg = Ore.BLACK;
+        }
+        int tagW = tag == null ? 0 : font.width(tag) + 8 + 6;
+        String name = Ore.fit(font, f.displayName(), Math.max(20, textRight - tx - tagW));
+        g.drawString(font, name, tx, y + 5, dim ? Ore.MUTED : Ore.WHITE, false);
+        if (tag != null) Ore.tag(g, font, tx + font.width(name) + 6, y + 3, tag, tagBg, tagFg);
+        g.drawString(font, Ore.fit(font, subtitle(f), Math.max(20, textRight - tx)), tx, y + 16, Ore.MUTED, false);
+
         boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
         if (!visible) return;
         // Chain Link friendship (kept by Discord): offer it to friends seen running Chain Link.
-        int lx = bx - 4 - 86;
         switch (f.link()) {
             case REQUEST_RECEIVED -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.accept"),
                     Ore.Style.GREEN, true, () -> link(f, true));
@@ -235,21 +255,24 @@ public final class FriendsScreen extends Screen {
     }
 
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y) {
+        int side = side();
         Minecraft mc = Minecraft.getInstance();
         var server = mc.getSingleplayerServer();
         int h = 92;
-        Ore.panel(g, x, y, SIDE, h);
+        Ore.panel(g, x, y, side, h);
         int cy = y + 8;
         if (server == null) {
-            g.drawString(font, Component.translatable("chainlink.world.none.title"), x + 8, cy, Ore.WHITE, false);
+            g.drawString(font, Component.translatable("chainlink.world.none.title").withStyle(net.minecraft.ChatFormatting.UNDERLINE),
+                    x + 8, cy, Ore.WHITE, false);
             cy += 14;
-            for (var seq : font.split(Component.translatable("chainlink.world.none.body"), SIDE - 16)) {
+            for (var seq : font.split(Component.translatable("chainlink.world.none.body"), side - 16)) {
                 g.drawString(font, seq, x + 8, cy, Ore.MUTED, false);
                 cy += 10;
             }
         } else {
             String world = server.getWorldData().getLevelName();
-            g.drawString(font, Ore.fit(font, world, SIDE - 16), x + 8, cy, Ore.WHITE, false);
+            g.drawString(font, Component.literal(Ore.fit(font, world, side - 16)).withStyle(net.minecraft.ChatFormatting.UNDERLINE),
+                    x + 8, cy, Ore.WHITE, false);
             cy += 14;
             boolean open = ChainLinkClient.LINK.current().isOpen();
             List<SafetyCheck.Warning> warnings = HostSafety.warnings();
@@ -257,16 +280,16 @@ public final class FriendsScreen extends Screen {
                     : !open ? Component.translatable("chainlink.world.waiting")
                     : warnings.isEmpty() ? Component.translatable("chainlink.world.open", server.getPlayerCount())
                     : Component.translatable("chainlink.short." + warnings.get(0).name().toLowerCase(Locale.ROOT));
-            for (var seq : font.split(line, SIDE - 16)) {
+            for (var seq : font.split(line, side - 16)) {
                 g.drawString(font, seq, x + 8, cy, warnings.isEmpty() ? Ore.MUTED : Ore.RED, false);
                 cy += 10;
             }
             int by = y + h - 26;
             if (!server.isPublished()) {
-                button(g, mx, my, x + 8, by, SIDE - 16, 20, Component.translatable("chainlink.world.open_button"), Ore.Style.GREEN,
+                button(g, mx, my, x + 8, by, side - 16, 20, Component.translatable("chainlink.world.open_button"), Ore.Style.GREEN,
                         true, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
             } else {
-                int half = (SIDE - 20) / 2;
+                int half = (side - 20) / 2;
                 button(g, mx, my, x + 8, by, half, 20, Component.translatable("chainlink.friends.invite"), Ore.Style.GREEN,
                         open, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
                 button(g, mx, my, x + 12 + half, by, half, 20, Component.translatable("chainlink.button.copy_short"), Ore.Style.LIGHT,
@@ -281,10 +304,10 @@ public final class FriendsScreen extends Screen {
         int iy = y + h + PAD;
         List<InviteBook.Invite<Memory>> invites = Social.get().invites();
         int ih = 28 + Math.max(1, invites.size()) * 24;
-        Ore.panel(g, x, iy, SIDE, ih);
+        Ore.panel(g, x, iy, side, ih);
         // Header strip, styled like the top bar: grey background, underlined title
-        g.fill(x + 1, iy + 1, x + SIDE - 1, iy + 17, Ore.NAV_BG);
-        g.fill(x + 1, iy + 17, x + SIDE - 1, iy + 18, Ore.BLACK);
+        g.fill(x + 1, iy + 1, x + side - 1, iy + 17, Ore.NAV_BG);
+        g.fill(x + 1, iy + 17, x + side - 1, iy + 18, Ore.BLACK);
         g.drawString(font, Component.translatable("chainlink.friends.invites").withStyle(net.minecraft.ChatFormatting.UNDERLINE),
                 x + 8, iy + 5, Ore.WHITE, false);
         int ry = iy + 24;
@@ -294,8 +317,8 @@ public final class FriendsScreen extends Screen {
         for (InviteBook.Invite<Memory> inv : invites) {
             String from = Social.get().displayName(inv.senderId()).orElse("Friend");
             Ore.avatar(g, font, x + 8, ry, 18, from, Social.get().minecraftName(inv.senderId()), false);
-            g.drawString(font, Ore.fit(font, from, SIDE - 32 - 50), x + 30, ry + 5, Ore.WHITE, false);
-            button(g, mx, my, x + SIDE - 50, ry, 42, 18, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN,
+            g.drawString(font, Ore.fit(font, from, side - 32 - 50), x + 30, ry + 5, Ore.WHITE, false);
+            button(g, mx, my, x + side - 50, ry, 42, 18, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN,
                     true, () -> Social.get().accept(inv.senderId()));
             ry += 24;
         }
@@ -329,7 +352,7 @@ public final class FriendsScreen extends Screen {
             }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
             case ONLINE -> (showOthers ? "Not seen with Chain Link yet" : "Closed Minecraft") + mc;
-            case OFFLINE -> "Offline or appearing offline" + mc;
+            case OFFLINE -> "Offline" + mc;
         };
     }
 
