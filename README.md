@@ -57,7 +57,7 @@ Both carry Discord's library for Windows and macOS.
 ### Settings (Pre-release)
 The **Settings** tab at the top of the Chain Link menu has two switches, saved in `config/chainlink.properties`:
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list, and Discord invites need it.
-- **Send invites as Discord messages** (on by default). **Invite** sends your friend a Discord message with a Join button, which also pops up in their game. Turn it off if you'd rather not message people: **Invite** becomes **Allow**, which adds the friend to your whitelist and copies the join link for you to send yourself.
+- **Send invites as Discord messages** (on by default; the 0.1.0-alpha.3 download still starts with it off). **Invite** sends your friend a Discord message with a Join button, which also pops up in their game. Turn it off if you'd rather not message people: **Invite** becomes **Allow**, which adds the friend to your whitelist and copies the join link for you to send yourself.
 
 ## Controls
 
