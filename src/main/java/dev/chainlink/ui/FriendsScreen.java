@@ -239,7 +239,8 @@ public final class FriendsScreen extends Screen {
         Ore.panel(g, x, y, SIDE, h);
         int cy = y + 8;
         if (server == null) {
-            g.drawString(font, Component.translatable("chainlink.world.none.title"), x + 8, cy, Ore.WHITE, false);
+            g.drawString(font, Component.translatable("chainlink.world.none.title").withStyle(net.minecraft.ChatFormatting.UNDERLINE),
+                    x + 8, cy, Ore.WHITE, false);
             cy += 14;
             for (var seq : font.split(Component.translatable("chainlink.world.none.body"), SIDE - 16)) {
                 g.drawString(font, seq, x + 8, cy, Ore.MUTED, false);
@@ -247,7 +248,8 @@ public final class FriendsScreen extends Screen {
             }
         } else {
             String world = server.getWorldData().getLevelName();
-            g.drawString(font, Ore.fit(font, world, SIDE - 16), x + 8, cy, Ore.WHITE, false);
+            g.drawString(font, Component.literal(Ore.fit(font, world, SIDE - 16)).withStyle(net.minecraft.ChatFormatting.UNDERLINE),
+                    x + 8, cy, Ore.WHITE, false);
             cy += 14;
             boolean open = ChainLinkClient.LINK.current().isOpen();
             List<SafetyCheck.Warning> warnings = HostSafety.warnings();
