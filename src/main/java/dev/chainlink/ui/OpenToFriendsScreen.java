@@ -13,6 +13,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.HttpUtil;
 import net.minecraft.world.level.GameType;
@@ -40,7 +41,24 @@ public final class OpenToFriendsScreen extends Screen {
     private Component status = Component.empty();
 
     /** Vanilla's Open to LAN settings (game mode, commands, port). Made when the screen first opens. */
-    private OpenSettingsScreen.Settings lan;
+    private LanSettings lan;
+    /** The right-hand panel (LAN settings, safety checks, join link) scrolls on its own. */
+    private int sideScroll, sideX = Integer.MAX_VALUE;
+    private boolean portFocused;
+
+    /** What the world is opened with. An empty port means any free port, like vanilla. */
+    private static final class LanSettings {
+        GameType gameMode;
+        boolean allowCommands;
+        String port = "";
+
+        LanSettings(GameType gameMode) {
+            this.gameMode = gameMode;
+        }
+    }
+
+    private static final int MIN_PORT = 1024, MAX_PORT = 65535;
+    private static final GameType[] MODES = {GameType.SURVIVAL, GameType.SPECTATOR, GameType.CREATIVE, GameType.ADVENTURE};
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
@@ -59,7 +77,7 @@ public final class OpenToFriendsScreen extends Screen {
         rememberedPicks = true;
         IntegratedServer server = minecraft.getSingleplayerServer();
         // Like vanilla's Open to LAN, guests start in the world's game mode.
-        if (server != null) lan = new OpenSettingsScreen.Settings(server.getDefaultGameType());
+        if (server != null) lan = new LanSettings(server.getDefaultGameType());
         // Only before opening: once the world is open, ticking someone means sending them another invite.
         if (server == null || server.isPublished() || !Social.get().ready()) return;
         List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
@@ -103,7 +121,7 @@ public final class OpenToFriendsScreen extends Screen {
 
         int leftW = w - 190, colY = y + 30, listH = h - 30 - 36;
         drawPicker(g, mx, my, x + 8, colY, leftW - 8, listH);
-        drawChecks(g, mx, my, x + leftW + 8, colY, 174, server);
+        drawSide(g, mx, my, x + leftW + 8, colY, 174, listH, server);
 
         // Footer
         int fy = y + h - 30;
@@ -114,26 +132,8 @@ public final class OpenToFriendsScreen extends Screen {
                 : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
         int gw = font.width(go) + 24;
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
-        button(g, mx, my, x + w - gw - 8 - 70, fy, 62, 22, Component.translatable("gui.cancel"), Ore.Style.DARK, true, this::onClose);
-        int statusX = x + 10;
-        Component line = status;
-        if (!open && lan != null) {
-            Component label = Component.translatable("chainlink.lan.button");
-            int lw = font.width(label) + 16;
-            button(g, mx, my, x + 8, fy, lw, 22, label, Ore.Style.DARK, true,
-                    () -> minecraft.setScreen(new OpenSettingsScreen(this, lan)));
-            statusX += lw + 4;
-            if (line.getString().isEmpty()) line = summary();
-        }
-        if (!line.getString().isEmpty()) g.drawString(font, Ore.fit(font, line.getString(), x + w - gw - 84 - statusX), statusX, fy + 7, Ore.MUTED, false);
-    }
-
-    /** "Survival · Commands off · any free port" beside the settings button, so the host sees what the world opens with. */
-    private Component summary() {
-        Component port = lan.port == null ? Component.translatable("chainlink.lan.port_auto")
-                : Component.translatable("chainlink.lan.port_fixed", lan.port);
-        Component commands = Component.translatable(lan.allowCommands ? "chainlink.lan.commands_on" : "chainlink.lan.commands_off");
-        return Component.translatable("chainlink.lan.summary", lan.gameMode.getShortDisplayName(), commands, port);
+        // No Cancel: the x in the top bar and Esc both close this screen.
+        if (!status.getString().isEmpty()) g.drawString(font, Ore.fit(font, status.getString(), w - gw - 28), x + 10, fy + 7, Ore.MUTED, false);
     }
 
     private void drawPicker(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
@@ -176,12 +176,86 @@ public final class OpenToFriendsScreen extends Screen {
         g.disableScissor();
     }
 
-    private void drawChecks(GuiGraphics g, int mx, int my, int x, int y, int w, IntegratedServer server) {
-        g.drawString(font, Component.translatable("chainlink.open.checks"), x, y, Ore.MUTED, false);
-        int cy = y + 12;
+    /**
+     * The right-hand panel: LAN settings (before the world is open), safety checks, the join link and the channel
+     * post. It scrolls when it doesn't fit.
+     */
+    private void drawSide(GuiGraphics g, int mx, int my, int x, int y, int w, int h, IntegratedServer server) {
+        sideX = x;
+        int first = hits.size();
+        int maxScroll = Math.max(0, sideContentH - h);
+        sideScroll = Math.max(0, Math.min(sideScroll, maxScroll));
+        g.enableScissor(x, y, x + w, y + h);
+        int end = drawSideContent(g, mx, my, x, y - sideScroll, w, server);
+        g.disableScissor();
+        sideContentH = end - (y - sideScroll);
+        // Only the visible part of the panel can be clicked.
+        for (int i = hits.size() - 1; i >= first; i--) {
+            Hit hit = hits.get(i);
+            int top = Math.max(hit.y(), y), bottom = Math.min(hit.y() + hit.h(), y + h);
+            if (bottom <= top) hits.remove(i);
+            else hits.set(i, new Hit(hit.x(), top, hit.w(), bottom - top, hit.action()));
+        }
+        if (sideContentH > h) { // scrollbar in the panel's right margin
+            int barH = Math.max(12, h * h / sideContentH);
+            int barY = y + (h - barH) * sideScroll / Math.max(1, sideContentH - h);
+            g.fill(x + w + 2, y, x + w + 4, y + h, Ore.ROW_LINE);
+            g.fill(x + w + 2, barY, x + w + 4, barY + barH, Ore.LIGHT_LOW);
+        }
+    }
+
+    private int sideContentH;
+
+    private int drawSideContent(GuiGraphics g, int mx, int my, int x, int y, int w, IntegratedServer server) {
+        int cy = y;
         boolean open = server != null && server.isPublished();
+        if (!open && lan != null) {
+            g.drawString(font, Component.translatable("lanServer.otherPlayers"), x, cy, Ore.MUTED, false);
+            cy += 12;
+            // Ore UI-style rows: label on the left, the control on the right.
+            g.drawString(font, Component.translatable("selectWorld.gameMode"), x, cy + 6, Ore.WHITE, false);
+            int sx = x + w - 90;
+            Ore.box(g, sx, cy, 90, 20, Ore.BLACK);
+            boolean overLeft = Ore.inside(mx, my, sx, cy, 18, 20), overRight = Ore.inside(mx, my, sx + 72, cy, 18, 20);
+            g.drawString(font, "<", sx + 6, cy + 6, overLeft ? Ore.WHITE : Ore.MUTED, false);
+            g.drawString(font, ">", sx + 90 - 6 - font.width(">"), cy + 6, overRight ? Ore.WHITE : Ore.MUTED, false);
+            Component modeName = lan.gameMode.getShortDisplayName();
+            g.drawString(font, modeName, sx + 45 - font.width(modeName) / 2, cy + 6, Ore.WHITE, false);
+            hits.add(new Hit(sx, cy, 45, 20, () -> cycleGameMode(-1)));
+            hits.add(new Hit(sx + 45, cy, 45, 20, () -> cycleGameMode(1)));
+            cy += 24;
+            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 36),
+                    x, cy + 6, Ore.WHITE, false);
+            Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 3, lan.allowCommands);
+            hits.add(new Hit(x, cy, w, 20, () -> lan.allowCommands = !lan.allowCommands));
+            cy += 24;
+            g.drawString(font, Component.translatable("lanServer.port"), x, cy + 6, Ore.WHITE, false);
+            int bx = x + w - 90;
+            Component error = portError();
+            Ore.box(g, bx, cy, 90, 20, Ore.BLACK);
+            if (portFocused) g.renderOutline(bx, cy, 90, 20, error == null ? Ore.WHITE : Ore.RED);
+            boolean caret = portFocused && (System.currentTimeMillis() / 500) % 2 == 0;
+            if (lan.port.isEmpty() && !portFocused) {
+                g.drawString(font, Component.translatable("chainlink.lan.port_hint"), bx + 4, cy + 6, Ore.MUTED, false);
+            } else {
+                g.drawString(font, lan.port + (caret ? "_" : ""), bx + 4, cy + 6, error == null ? 0xFFD4D6D9 : Ore.RED, false);
+            }
+            hits.add(new Hit(bx, cy, 90, 20, () -> portFocused = true));
+            cy += 24;
+            if (error != null) {
+                for (var seq : font.split(error, w)) {
+                    g.drawString(font, seq, x, cy, Ore.RED, false);
+                    cy += 10;
+                }
+                cy += 2;
+            }
+            cy += 8;
+        }
+
+        g.drawString(font, Component.translatable("chainlink.open.checks"), x, cy, Ore.MUTED, false);
+        cy += 12;
         SafetyCheck.State state = server == null ? new SafetyCheck.State(false, false, true) : HostSafety.state(server);
-        // Before opening, Chain Link itself turns the whitelist on and keeps commands off for guests.
+        // Before opening, Chain Link itself turns the whitelist on, and guests get commands only if allowed above.
         cy = check(g, mx, my, x, cy, w, !open || state.whitelistOn(),
                 open ? (state.whitelistOn() ? "chainlink.check.whitelist_on" : "chainlink.check.whitelist_off")
                         : "chainlink.check.whitelist_will", open && !state.whitelistOn() ? HostSafety::turnWhitelistOn : null);
@@ -208,16 +282,35 @@ public final class OpenToFriendsScreen extends Screen {
         if (dev.chainlink.share.ChannelPost.supported()) {
             var hook = dev.chainlink.share.ChannelPost.webhook();
             if (hook.isPresent()) {
-                Ore.box(g, x, cy + 2, 12, 12, postToChannel ? Ore.GREEN : Ore.BLACK);
-                if (postToChannel) g.drawString(font, "✔", x + 3, cy + 4, Ore.WHITE, false);
-                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18),
-                        x + 16, cy + 4, Ore.WHITE, false);
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - Ore.TOGGLE_W - 6),
+                        x, cy + 4, Ore.WHITE, false);
+                Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 1, postToChannel);
                 hits.add(new Hit(x, cy, w, 16, () -> postToChannel = !postToChannel));
             } else {
                 button(g, mx, my, x, cy, w, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
                         true, () -> minecraft.setScreen(new ChannelScreen(this)));
             }
+            cy += 20;
         }
+        return cy;
+    }
+
+    private void cycleGameMode(int step) {
+        int i = Math.max(0, java.util.Arrays.asList(MODES).indexOf(lan.gameMode));
+        lan.gameMode = MODES[(i + step + MODES.length) % MODES.length];
+    }
+
+    /** Null when the typed port is fine (or empty: any free port). Same range and check as vanilla. */
+    private Component portError() {
+        if (lan == null || lan.port.isEmpty()) return null;
+        int port;
+        try {
+            port = Integer.parseInt(lan.port);
+        } catch (NumberFormatException e) {
+            return Component.translatable("chainlink.lan.port_invalid", MIN_PORT, MAX_PORT);
+        }
+        if (port < MIN_PORT || port > MAX_PORT) return Component.translatable("chainlink.lan.port_invalid", MIN_PORT, MAX_PORT);
+        return null;
     }
 
     private int check(GuiGraphics g, int mx, int my, int x, int y, int w, boolean ok, String key, Runnable fix) {
@@ -249,7 +342,20 @@ public final class OpenToFriendsScreen extends Screen {
             // guests unless the host turned them on there. The whitelist is turned on before the listener starts.
             GameType mode = lan == null ? server.getDefaultGameType() : lan.gameMode;
             boolean commands = lan != null && lan.allowCommands;
-            int port = lan == null || lan.port == null ? HttpUtil.getAvailablePort() : lan.port;
+            int port;
+            if (lan == null || lan.port.isEmpty()) {
+                port = HttpUtil.getAvailablePort();
+            } else {
+                Component error = portError();
+                if (error == null && !HttpUtil.isPortAvailable(Integer.parseInt(lan.port))) {
+                    error = Component.translatable("chainlink.lan.port_unavailable");
+                }
+                if (error != null) {
+                    status = error;
+                    return;
+                }
+                port = Integer.parseInt(lan.port);
+            }
             if (!server.publishServer(mode, commands, port)) {
                 status = Component.translatable("commands.publish.failed");
                 return;
@@ -269,6 +375,7 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        portFocused = false; // the port box's own hit focuses it again
         if (button == 0) {
             // Buttons are added after their row, so check from the end: a row's button wins over the row.
             for (int i = hits.size() - 1; i >= 0; i--) {
@@ -286,8 +393,28 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) (dy * 12));
+        if (x >= sideX) sideScroll = Math.max(0, sideScroll - (int) (dy * 12));
+        else scroll = Math.max(0, scroll - (int) (dy * 12));
         return true;
+    }
+
+    @Override
+    public boolean charTyped(char c, int modifiers) {
+        if (portFocused && lan != null) {
+            if (c >= '0' && c <= '9' && lan.port.length() < 5) lan.port += c;
+            return true;
+        }
+        return super.charTyped(c, modifiers);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int modifiers) {
+        if (portFocused && lan != null) {
+            if (key == 259 && !lan.port.isEmpty()) lan.port = lan.port.substring(0, lan.port.length() - 1); // Backspace
+            if (key == 256 || key == 257 || key == 335 || key == 258) portFocused = false; // Esc, Enter, Tab: done typing
+            return true;
+        }
+        return super.keyPressed(key, scan, modifiers);
     }
 
     @Override
