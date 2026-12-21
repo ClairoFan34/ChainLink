@@ -20,6 +20,20 @@ class InviteBookTest {
     }
 
     @Test
+    void usedInviteStaysGoneWhenSentAgain() {
+        book.put(1, "p1", true, 0, "h1");
+        assertTrue(book.use(1));
+        assertFalse(book.use(1));
+        book.put(1, "p1", true, 5, "h1again");
+        book.update(1, "p1", true, 6, "h1update");
+        assertTrue(book.from(1).isEmpty());
+        assertEquals(List.of("h1", "h1again", "h1update"), released);
+        // A new world from the same friend is a new invite.
+        book.put(1, "p2", true, 10, "h2");
+        assertEquals("h2", book.from(1).orElseThrow().handle());
+    }
+
+    @Test
     void removeReleasesOnlyOnce() {
         book.put(1, "p1", true, 0, "h1");
         assertTrue(book.remove(1));

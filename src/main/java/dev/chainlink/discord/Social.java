@@ -59,6 +59,10 @@ public final class Social {
     private final java.util.Set<Long> seenWithChainLink = new java.util.HashSet<>();
     /** Friends Discord told us are already Chain Link friends, though its local list hadn't caught up. In memory only. */
     private final java.util.Set<Long> knownLinked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Friends' Minecraft names seen in their Discord status, saved on this computer for their heads when offline. */
+    private dev.chainlink.core.social.KnownNames knownNames;
+    /** The signed-in Discord user's id, or 0 until known. */
+    private long selfId;
 
     private String partyId;
     private String lastPresenceSignature = "";
@@ -114,6 +118,41 @@ public final class Social {
         attach(lib, client);
         lastPresenceSignature = "";
         presenceShown = false; // a fresh connection starts with an empty status
+        selfId = 0; // may be a different account than last time
+        selfId();
+    }
+
+    /** The signed-in Discord user's id, or 0 when Discord hasn't said yet. */
+    private long selfId() {
+        if (selfId != 0 || lib == null || client == null) return selfId;
+        Memory self = Handles.newHandle();
+        if (lib.Discord_Client_GetCurrentUserV2(client, self) != 0) {
+            try {
+                selfId = lib.Discord_UserHandle_Id(self);
+            } finally {
+                lib.Discord_UserHandle_Drop(self);
+            }
+            // Invites that arrived before we knew who we are: drop any that are our own.
+            if (selfId != 0 && invites.remove(selfId)) cachedAt = 0;
+        }
+        return selfId;
+    }
+
+    private dev.chainlink.core.social.KnownNames knownNames() {
+        if (knownNames == null) knownNames = dev.chainlink.core.social.KnownNames.load(knownNamesFile());
+        return knownNames;
+    }
+
+    private static java.nio.file.Path knownNamesFile() {
+        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("chainlink-heads.properties");
+    }
+
+    private void rememberName(long discordId, String minecraftName) {
+        try {
+            if (knownNames().remember(discordId, minecraftName)) knownNames().save(knownNamesFile());
+        } catch (Throwable t) {
+            LOG.debug("Couldn't save a friend's Minecraft name: {}", t.toString());
+        }
     }
 
     /** A join that arrives while the game is still loading waits here until the main menu is up. */
@@ -146,6 +185,7 @@ public final class Social {
         safely("presence", () -> {
             invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);
             dropClosedWorlds();
+            dropJoinedWorlds();
             if (!ChainLinkSettings.discordStatus()) {
                 hidePresence();
                 return;
@@ -253,6 +293,25 @@ public final class Social {
             if (invites.remove(invite.senderId())) {
                 cachedAt = 0;
                 dev.chainlink.ui.OreToast.closed(host.get().displayName(), host.get().minecraftName());
+            }
+        }
+    }
+
+    /**
+     * We're in a friend's world now (however we got there: Join here, Discord's own Join, a typed address): their
+     * invite is used, so it leaves the Invites list and the worlds list. The host is matched by Minecraft name.
+     */
+    private void dropJoinedWorlds() {
+        Minecraft mc = Minecraft.getInstance();
+        var connection = mc.getConnection();
+        if (mc.level == null || mc.isLocalServer() || connection == null) return;
+        java.util.Set<String> here = new java.util.HashSet<>();
+        for (var p : connection.getOnlinePlayers()) here.add(p.getProfile().getName().toLowerCase(java.util.Locale.ROOT));
+        for (InviteBook.Invite<Memory> invite : invites.all()) {
+            Optional<String> host = minecraftName(invite.senderId());
+            if (host.isPresent() && here.contains(host.get().toLowerCase(java.util.Locale.ROOT))
+                    && invites.use(invite.senderId())) {
+                cachedAt = 0;
             }
         }
     }
@@ -381,7 +440,9 @@ public final class Social {
                 lib.Discord_Activity_Drop(activity);
             }
         }
+        if (mcName.isPresent()) rememberName(id, mcName.get());
         if (mcName.isEmpty() && typedNames.containsKey(id)) mcName = Optional.of(typedNames.get(id));
+        if (mcName.isEmpty()) mcName = knownNames().get(id); // offline, or not in Minecraft right now
         return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent(), link);
     }
 
@@ -418,7 +479,13 @@ public final class Social {
 
     /** A friend's Minecraft name, when known (for their skin head). */
     public Optional<String> minecraftName(long discordId) {
-        return friend(discordId).flatMap(FriendView.Friend::minecraftName);
+        if (discordId != 0 && discordId == selfId()) {
+            var me = Minecraft.getInstance().getUser();
+            return me == null ? Optional.empty() : Optional.of(me.getName());
+        }
+        return friend(discordId).flatMap(FriendView.Friend::minecraftName)
+                .or(() -> typedNames.containsKey(discordId) ? Optional.of(typedNames.get(discordId)) : Optional.empty())
+                .or(() -> knownNames().get(discordId));
     }
 
     /** The host typed a friend's Minecraft name (for friends without Chain Link). Kept in memory only. */
@@ -570,6 +637,11 @@ public final class Social {
             return;
         }
         long sender = lib.Discord_ActivityInvite_SenderId(handle);
+        if (sender == 0 || sender == selfId()) {
+            // Discord also hands the sender the invites they send; those aren't invites to us.
+            lib.Discord_ActivityInvite_Drop(handle);
+            return;
+        }
         DiscordNative.DString s = new DiscordNative.DString();
         lib.Discord_ActivityInvite_PartyId(handle, s);
         s.read();
@@ -624,6 +696,8 @@ public final class Social {
                     toast("chainlink.invite.failed");
                     return;
                 }
+                // Accepted: the invite is used up, so it leaves the lists even if joining is cancelled.
+                if (invites.use(senderId)) cachedAt = 0;
                 joinBySecret(text, displayName(senderId));
             });
             keepAlive.add(cb);

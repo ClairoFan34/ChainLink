@@ -18,6 +18,8 @@ public final class InviteBook<H> {
 
     private final Map<Long, Invite<H>> bySender = new LinkedHashMap<>();
     private final java.util.function.Consumer<H> release;
+    /** Worlds (Discord parties) we already joined: Discord may send their invite again, but it stays used. */
+    private final java.util.Set<String> usedParties = new java.util.HashSet<>();
 
     public InviteBook(java.util.function.Consumer<H> release) {
         this.release = release;
@@ -25,6 +27,10 @@ public final class InviteBook<H> {
 
     /** Adds or replaces the sender's invite. Invalid invites only remove what's there. */
     public synchronized void put(long senderId, String partyId, boolean valid, long now, H handle) {
+        if (partyId != null && usedParties.contains(partyId)) {
+            if (!(bySender.get(senderId) instanceof Invite<H> cur && cur.handle() == handle)) release.accept(handle);
+            return;
+        }
         Invite<H> old = bySender.remove(senderId);
         if (old != null && old.handle() != handle) release.accept(old.handle());
         if (valid) bySender.put(senderId, new Invite<>(senderId, partyId, now, handle));
@@ -50,6 +56,14 @@ public final class InviteBook<H> {
         if (old == null) return false;
         release.accept(old.handle());
         return true;
+    }
+
+    /** The sender's invite was accepted or their world joined: drop it and ignore it if Discord sends it again. */
+    public synchronized boolean use(long senderId) {
+        Invite<H> current = bySender.get(senderId);
+        if (current == null) return false;
+        if (current.partyId() != null && !current.partyId().isEmpty()) usedParties.add(current.partyId());
+        return remove(senderId);
     }
 
     public synchronized Optional<Invite<H>> from(long senderId) {
