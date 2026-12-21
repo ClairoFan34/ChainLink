@@ -16,7 +16,7 @@ import java.util.function.UnaryOperator;
  * Discord messages. Changes apply at once and are saved to {@code config/chainlink.properties}.
  */
 public final class SettingsScreen extends Screen {
-    private static final int ROW_PAD = 8, SWITCH_W = 44;
+    private static final int ROW_PAD = 8, SWITCH_W = Ore.TOGGLE_W;
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
 
@@ -65,9 +65,7 @@ public final class SettingsScreen extends Screen {
             ty += 10;
         }
         int sx = x + w - SWITCH_W - ROW_PAD, sy = y + ROW_PAD;
-        Component label = Component.translatable(on ? "options.on" : "options.off");
-        Ore.button(g, font, sx, sy, SWITCH_W, 18, label, on ? Ore.Style.GREEN : Ore.Style.DARK,
-                Ore.inside(mx, my, sx, sy, SWITCH_W, 18), true);
+        Ore.toggle(g, sx, sy + 2, on);
         // The whole row toggles, so it's an easy target.
         hits.add(new Hit(x, y, w, h, () -> {
             ChainLinkSettings.set(flip.apply(ChainLinkSettings.get()));

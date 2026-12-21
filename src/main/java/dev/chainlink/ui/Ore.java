@@ -86,6 +86,27 @@ public final class Ore {
         g.fill(x + 1, y + 1, x + w - 1, y + 2, PANEL_EDGE);
     }
 
+    public static final int TOGGLE_W = 30, TOGGLE_H = 14;
+
+    /**
+     * An Ore UI on/off switch, used for every on/off setting: a green pill with the knob on the right and an "I" mark
+     * when on, a dark pill with the knob on the left and an "O" mark when off. The caller makes it (or its row) clickable.
+     */
+    public static void toggle(GuiGraphics g, int x, int y, boolean on) {
+        box(g, x, y, TOGGLE_W, TOGGLE_H, on ? GREEN : DARK_LOW);
+        if (on) {
+            g.fill(x + 6, y + 4, x + 7, y + TOGGLE_H - 4, WHITE);
+        } else {
+            int ox = x + TOGGLE_W - 10, oy = y + 4;
+            g.fill(ox, oy, ox + 5, oy + 1, MUTED);
+            g.fill(ox, oy + 5, ox + 5, oy + 6, MUTED);
+            g.fill(ox, oy, ox + 1, oy + 6, MUTED);
+            g.fill(ox + 4, oy, ox + 5, oy + 6, MUTED);
+        }
+        int kx = on ? x + TOGGLE_W - TOGGLE_H : x;
+        box(g, kx, y - 1, TOGGLE_H, TOGGLE_H + 2, LIGHT);
+    }
+
     public static void box(GuiGraphics g, int x, int y, int w, int h, int fill) {
         g.fill(x, y, x + w, y + h, BLACK);
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
