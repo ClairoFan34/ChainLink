@@ -175,18 +175,16 @@ public final class FriendsScreen extends Screen {
         int bx = x + w - buttonsW - 8, by = y + 5, bw = buttonsW, bh = 18;
         boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
         if (!visible) return;
-        // Chain Link friendship (kept by Discord): offer it to friends seen running Chain Link.
+        // Chain Link friendship (kept by Discord). Everyone on this list is already a Discord friend, and Discord
+        // answers "already friends" to a Chain Link request between Discord friends, so there's no "Add friend"
+        // here: only a request someone already sent us can be accepted.
         int lx = bx - 4 - 86;
         switch (f.link()) {
             case REQUEST_RECEIVED -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.accept"),
                     Ore.Style.GREEN, true, () -> link(f, true));
             case REQUEST_SENT -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.sent"),
                     Ore.Style.DARK, false, () -> {});
-            case NONE -> {
-                if (f.hasChainLink()) button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.add"),
-                        Ore.Style.LIGHT, true, () -> link(f, false));
-            }
-            case FRIEND -> { }
+            case NONE, FRIEND -> { }
         }
         if (f.hasInvite()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,

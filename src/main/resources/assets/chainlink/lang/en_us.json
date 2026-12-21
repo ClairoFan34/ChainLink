@@ -101,7 +101,6 @@
   "chainlink.check.commands_host": "Guests can't use commands",
   "chainlink.check.commands_all": "Guests can use commands",
   "chainlink.check.fix": "Fix",
-  "chainlink.link.add": "Add friend",
   "chainlink.link.accept": "Accept friend",
   "chainlink.link.sent": "Request sent",
   "chainlink.link.requested": "Sent %s a Chain Link friend request. Once they accept, they'll stay on your list even when offline.",
