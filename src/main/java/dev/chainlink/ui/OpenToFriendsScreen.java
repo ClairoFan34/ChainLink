@@ -15,6 +15,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.HttpUtil;
+import net.minecraft.world.level.GameType;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -38,6 +39,9 @@ public final class OpenToFriendsScreen extends Screen {
     private int scroll;
     private Component status = Component.empty();
 
+    /** Vanilla's Open to LAN settings (game mode, commands, port). Made when the screen first opens. */
+    private OpenSettingsScreen.Settings lan;
+
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     public OpenToFriendsScreen(Screen parent) {
@@ -54,6 +58,8 @@ public final class OpenToFriendsScreen extends Screen {
         if (rememberedPicks) return;
         rememberedPicks = true;
         IntegratedServer server = minecraft.getSingleplayerServer();
+        // Like vanilla's Open to LAN, guests start in the world's game mode.
+        if (server != null) lan = new OpenSettingsScreen.Settings(server.getDefaultGameType());
         // Only before opening: once the world is open, ticking someone means sending them another invite.
         if (server == null || server.isPublished() || !Social.get().ready()) return;
         List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
@@ -109,7 +115,25 @@ public final class OpenToFriendsScreen extends Screen {
         int gw = font.width(go) + 24;
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         button(g, mx, my, x + w - gw - 8 - 70, fy, 62, 22, Component.translatable("gui.cancel"), Ore.Style.DARK, true, this::onClose);
-        if (!status.getString().isEmpty()) g.drawString(font, Ore.fit(font, status.getString(), w - gw - 100), x + 10, fy + 7, Ore.MUTED, false);
+        int statusX = x + 10;
+        Component line = status;
+        if (!open && lan != null) {
+            Component label = Component.translatable("chainlink.lan.button");
+            int lw = font.width(label) + 16;
+            button(g, mx, my, x + 8, fy, lw, 22, label, Ore.Style.DARK, true,
+                    () -> minecraft.setScreen(new OpenSettingsScreen(this, lan)));
+            statusX += lw + 4;
+            if (line.getString().isEmpty()) line = summary();
+        }
+        if (!line.getString().isEmpty()) g.drawString(font, Ore.fit(font, line.getString(), x + w - gw - 84 - statusX), statusX, fy + 7, Ore.MUTED, false);
+    }
+
+    /** "Survival · Commands off · any free port" beside the settings button, so the host sees what the world opens with. */
+    private Component summary() {
+        Component port = lan.port == null ? Component.translatable("chainlink.lan.port_auto")
+                : Component.translatable("chainlink.lan.port_fixed", lan.port);
+        Component commands = Component.translatable(lan.allowCommands ? "chainlink.lan.commands_on" : "chainlink.lan.commands_off");
+        return Component.translatable("chainlink.lan.summary", lan.gameMode.getShortDisplayName(), commands, port);
     }
 
     private void drawPicker(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
@@ -163,9 +187,9 @@ public final class OpenToFriendsScreen extends Screen {
                         : "chainlink.check.whitelist_will", open && !state.whitelistOn() ? HostSafety::turnWhitelistOn : null);
         cy = check(g, mx, my, x, cy, w, state.accountChecksOn(),
                 state.accountChecksOn() ? "chainlink.check.accounts_on" : "chainlink.check.accounts_off", null);
-        boolean cmdsOk = !open || !state.commandsForEveryone();
-        cy = check(g, mx, my, x, cy, w, cmdsOk, cmdsOk ? "chainlink.check.commands_host" : "chainlink.check.commands_all",
-                cmdsOk ? null : HostSafety::restrictCommandsToHost);
+        boolean cmdsOk = open ? !state.commandsForEveryone() : lan == null || !lan.allowCommands;
+        Runnable cmdsFix = cmdsOk ? null : open ? HostSafety::restrictCommandsToHost : () -> lan.allowCommands = false;
+        cy = check(g, mx, my, x, cy, w, cmdsOk, cmdsOk ? "chainlink.check.commands_host" : "chainlink.check.commands_all", cmdsFix);
 
         cy += 8;
         g.drawString(font, Component.translatable("chainlink.open.without"), x, cy, Ore.MUTED, false);
@@ -221,9 +245,12 @@ public final class OpenToFriendsScreen extends Screen {
             return;
         }
         if (!server.isPublished()) {
-            int port = HttpUtil.getAvailablePort();
-            // Commands stay off for guests. The whitelist is turned on by Chain Link before the listener starts.
-            if (!server.publishServer(server.getDefaultGameType(), false, port)) {
+            // The host's choices from the settings button (vanilla's Open to LAN options). Commands are off for
+            // guests unless the host turned them on there. The whitelist is turned on before the listener starts.
+            GameType mode = lan == null ? server.getDefaultGameType() : lan.gameMode;
+            boolean commands = lan != null && lan.allowCommands;
+            int port = lan == null || lan.port == null ? HttpUtil.getAvailablePort() : lan.port;
+            if (!server.publishServer(mode, commands, port)) {
                 status = Component.translatable("commands.publish.failed");
                 return;
             }
