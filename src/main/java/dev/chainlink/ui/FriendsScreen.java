@@ -217,10 +217,6 @@ public final class FriendsScreen extends Screen {
         } else if (f.section() == FriendView.Section.IN_MINECRAFT) {
             tag = Component.translatable("chainlink.tag.in_minecraft");
             tagBg = Ore.BLUE;
-        } else if (needName) {
-            tag = Component.translatable("chainlink.tag.name_needed");
-            tagBg = Ore.AMBER;
-            tagFg = Ore.BLACK;
         }
         int tagW = tag == null ? 0 : font.width(tag) + 8 + 6;
         String name = Ore.fit(font, f.displayName(), Math.max(20, textRight - tx - tagW));
@@ -250,8 +246,9 @@ public final class FriendsScreen extends Screen {
             button(g, mx, my, bx, by, bw, bh, Component.translatable(messages ? "chainlink.friends.invite" : "chainlink.friends.allow"),
                     Ore.Style.LIGHT, true, () -> invite(f));
         } else if (needName) {
-            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
-                    () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
+            // Looks like any other Invite; the Minecraft name is only asked for once the host clicks it.
+            button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.invite"), Ore.Style.LIGHT, true,
+                    () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName(), () -> invite(f))));
         }
     }
 
@@ -363,7 +360,7 @@ public final class FriendsScreen extends Screen {
                 yield text + mc;
             }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
-            case ONLINE -> (showOthers ? "Not seen with Chain Link yet" : "Closed Minecraft") + mc;
+            case ONLINE -> (showOthers ? "Online" : "Closed Minecraft") + mc;
             case OFFLINE -> "Offline" + mc;
         };
     }
