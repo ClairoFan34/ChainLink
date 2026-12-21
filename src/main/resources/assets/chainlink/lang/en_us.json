@@ -192,5 +192,15 @@
   "chainlink.open.allowed": "Added %s friends to your whitelist and copied the join link. Send it to them yourself.",
   "chainlink.open.allowed_nocopy": "Added %s friends to your whitelist.",
   "chainlink.open.allowed_status_off": "Added %s friends to your whitelist and copied the join link. No Discord invites: your Discord status is off.",
-  "chainlink.open.allowed_status_off_nocopy": "Added %s friends to your whitelist. No Discord invites: your Discord status is off."
+  "chainlink.open.allowed_status_off_nocopy": "Added %s friends to your whitelist. No Discord invites: your Discord status is off.",
+  "chainlink.lan.button": "LAN settings",
+  "chainlink.lan.summary": "%s · %s · %s",
+  "chainlink.lan.commands_on": "Commands on",
+  "chainlink.lan.commands_off": "Commands off",
+  "chainlink.lan.port_auto": "any free port",
+  "chainlink.lan.port_fixed": "port %s",
+  "chainlink.lan.port_hint": "Empty: any free port",
+  "chainlink.lan.port_invalid": "Port must be a number from %s to %s",
+  "chainlink.lan.port_unavailable": "That port is in use. Pick another or leave it empty.",
+  "chainlink.lan.commands_warning": "Every guest will be able to use commands like /op and /gamemode."
 }
