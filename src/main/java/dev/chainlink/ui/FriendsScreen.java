@@ -346,8 +346,11 @@ public final class FriendsScreen extends Screen {
     }
 
     private void link(FriendView.Friend f, boolean accept) {
-        Social.get().linkFriend(f.discordId(), accept, ok -> status = Component.translatable(
-                ok ? (accept ? "chainlink.link.accepted" : "chainlink.link.requested") : "chainlink.link.failed", f.displayName()));
+        Social.get().linkFriend(f.discordId(), accept, result -> status = Component.translatable(switch (result) {
+            case DONE -> accept ? "chainlink.link.accepted" : "chainlink.link.requested";
+            case ALREADY_FRIENDS -> "chainlink.link.already";
+            case FAILED -> "chainlink.link.failed";
+        }, f.displayName()));
     }
 
     @Override
