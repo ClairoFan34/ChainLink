@@ -56,6 +56,8 @@ public final class Social {
     private final Map<Long, String> typedNames = new HashMap<>();
     /** Friends seen running Chain Link since the game started. Memory only. */
     private final java.util.Set<Long> seenWithChainLink = new java.util.HashSet<>();
+    /** Friends Discord told us are already Chain Link friends, though its local list hadn't caught up. In memory only. */
+    private final java.util.Set<Long> knownLinked = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private String partyId;
     private String lastPresenceSignature = "";
@@ -288,7 +290,11 @@ public final class Social {
                     Memory user = Handles.newHandle();
                     if (lib.Discord_RelationshipHandle_User(rel, user) == 0) continue;
                     try {
-                        out.add(friendFrom(user, linkOf(lib.Discord_RelationshipHandle_GameRelationshipType(rel))));
+                        long id = lib.Discord_RelationshipHandle_Id(rel);
+                        FriendView.Link link = linkOf(lib.Discord_RelationshipHandle_GameRelationshipType(rel));
+                        if (link == FriendView.Link.FRIEND) knownLinked.remove(id); // Discord's list caught up
+                        else if (knownLinked.contains(id)) link = FriendView.Link.FRIEND;
+                        out.add(friendFrom(user, link));
                     } finally {
                         lib.Discord_UserHandle_Drop(user);
                     }
@@ -381,27 +387,57 @@ public final class Social {
 
     // ---- Chain Link friends ----
 
+    public enum LinkResult { DONE, ALREADY_FRIENDS, FAILED }
+
     /**
      * Sends, or accepts, a Chain Link friend request. Discord stores the friendship, so the friend stays on the
      * list while offline and nothing is saved on this PC. Only ever called from a button the player clicks:
      * Discord's rules forbid sending or accepting these automatically.
      */
-    public void linkFriend(long discordId, boolean accept, Consumer<Boolean> done) {
+    public void linkFriend(long discordId, boolean accept, Consumer<LinkResult> done) {
         if (!ready()) {
-            done.accept(false);
+            done.accept(LinkResult.FAILED);
             return;
         }
         safely("chain link friend", () -> {
             DiscordNative.ResultCallback cb = (result, ud) -> safely("friend result", () -> {
-                String error = resultError(result);
-                if (error != null) LOG.warn("Chain Link friend request failed: {}", error);
+                LinkResult outcome = linkResult(result);
+                if (outcome == LinkResult.ALREADY_FRIENDS) {
+                    // Discord says the friendship exists, but its local list still shows "Add friend". Trust Discord.
+                    LOG.info("Already Chain Link friends with this user; updating the list");
+                    knownLinked.add(discordId);
+                }
                 cachedAt = 0;
-                done.accept(error == null);
+                done.accept(outcome);
             });
             keepAlive.add(cb);
             if (accept) lib.Discord_Client_AcceptGameFriendRequest(client, discordId, cb, NO_FREE, Pointer.NULL);
             else lib.Discord_Client_SendGameFriendRequestById(client, discordId, cb, NO_FREE, Pointer.NULL);
         });
+    }
+
+    private LinkResult linkResult(Pointer result) {
+        if (result == null) {
+            LOG.warn("Chain Link friend request failed: no result");
+            return LinkResult.FAILED;
+        }
+        int code;
+        try {
+            code = lib.Discord_ClientResult_Successful(result) != 0 ? 0 : lib.Discord_ClientResult_ErrorCode(result);
+        } catch (Throwable t) {
+            code = -1; // older SDK without ErrorCode: fall back to the message below
+        }
+        if (code == 0) {
+            lib.Discord_ClientResult_Drop(result);
+            return LinkResult.DONE;
+        }
+        String error = resultError(result); // drops the result
+        if (code == DiscordNative.ERROR_ALREADY_FRIENDS
+                || (error != null && error.toLowerCase(java.util.Locale.ROOT).contains("already friends"))) {
+            return LinkResult.ALREADY_FRIENDS;
+        }
+        LOG.warn("Chain Link friend request failed ({}): {}", code, error);
+        return LinkResult.FAILED;
     }
 
     // ---- sending invites (host) ----
