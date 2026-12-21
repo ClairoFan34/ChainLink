@@ -206,8 +206,7 @@ public final class FriendsScreen extends Screen {
         // Text gets all the room left of the buttons this row actually shows, so wider windows show more of it.
         boolean hasMain = f.hasInvite() || (hosting && INVITED.contains(f.discordId()))
                 || (hosting && f.minecraftName().isPresent()) || needName;
-        boolean hasLink = f.link() == FriendView.Link.REQUEST_RECEIVED || f.link() == FriendView.Link.REQUEST_SENT
-                || (f.link() == FriendView.Link.NONE && f.hasChainLink());
+        boolean hasLink = f.link() == FriendView.Link.REQUEST_RECEIVED || f.link() == FriendView.Link.REQUEST_SENT;
         int textRight = (hasLink ? lx : hasMain ? bx : x + w - 4) - 6;
 
         Component tag = null;
@@ -231,17 +230,15 @@ public final class FriendsScreen extends Screen {
 
         boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
         if (!visible) return;
-        // Chain Link friendship (kept by Discord): offer it to friends seen running Chain Link.
+        // Chain Link friendship (kept by Discord). Everyone on this list is already a Discord friend, and Discord
+        // answers "already friends" to a Chain Link request between Discord friends, so there's no "Add friend"
+        // here: only a request someone already sent us can be accepted.
         switch (f.link()) {
             case REQUEST_RECEIVED -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.accept"),
                     Ore.Style.GREEN, true, () -> link(f, true));
             case REQUEST_SENT -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.sent"),
                     Ore.Style.DARK, false, () -> {});
-            case NONE -> {
-                if (f.hasChainLink()) button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.add"),
-                        Ore.Style.LIGHT, true, () -> link(f, false));
-            }
-            case FRIEND -> { }
+            case NONE, FRIEND -> { }
         }
         if (f.hasInvite()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
