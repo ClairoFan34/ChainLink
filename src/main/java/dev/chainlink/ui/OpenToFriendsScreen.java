@@ -103,8 +103,9 @@ public final class OpenToFriendsScreen extends Screen {
         int fy = y + h - 30;
         g.fill(x + 1, fy - 4, x + w - 1, y + h - 1, Ore.PICK);
         boolean open = server != null && server.isPublished();
-        Component go = open ? Component.translatable("chainlink.open.notify", picked.size())
-                : Component.translatable("chainlink.open.open_and_notify", picked.size());
+        String verb = dev.chainlink.settings.ChainLinkSettings.messageInvites() ? "notify" : "allow";
+        Component go = open ? Component.translatable("chainlink.open." + verb, picked.size())
+                : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
         int gw = font.width(go) + 24;
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         button(g, mx, my, x + w - gw - 8 - 70, fy, 62, 22, Component.translatable("gui.cancel"), Ore.Style.DARK, true, this::onClose);
@@ -292,16 +293,31 @@ public final class OpenToFriendsScreen extends Screen {
             List<Long> ids = List.copyOf(QUEUE);
             QUEUE.clear();
             int[] sent = {0};
+            int[] allowed = {0};
+            boolean[] statusOff = {false};
             int[] done = {0};
             for (long id : ids) {
                 Social.get().invite(id, r -> {
                     if (r == Social.InviteResult.SENT) {
                         sent[0]++;
                         FriendsScreen.INVITED.add(id);
+                    } else if (r == Social.InviteResult.ALLOWED || r == Social.InviteResult.STATUS_OFF) {
+                        // Whitelisted, but no Discord message was sent (message invites or Discord status are off).
+                        allowed[0]++;
+                        statusOff[0] |= r == Social.InviteResult.STATUS_OFF;
+                        FriendsScreen.INVITED.add(id);
                     }
                     if (++done[0] == ids.size()) {
+                        Component text;
+                        if (allowed[0] > 0) {
+                            boolean copied = ChainLinkClient.copyLink() == ChainLinkClient.CopyResult.COPIED;
+                            text = Component.translatable((statusOff[0] ? "chainlink.open.allowed_status_off" : "chainlink.open.allowed")
+                                    + (copied ? "" : "_nocopy"), allowed[0]);
+                        } else {
+                            text = Component.translatable("chainlink.open.sent", sent[0], ids.size());
+                        }
                         SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                                Component.literal("Chain Link"), Component.translatable("chainlink.open.sent", sent[0], ids.size()));
+                                Component.literal("Chain Link"), text);
                     }
                 });
             }
