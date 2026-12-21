@@ -1,0 +1,65 @@
+name: Build jar
+
+# Builds the mod on macOS and Windows for every push and pull request, and keeps the jar as a
+# workflow artifact (not a release). Download it from the run's Summary page, under Artifacts.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Discord's libraries are never committed. They are taken from the jar of a published
+      # Chain Link release, where they already ship inside the mod.
+      NATIVES_RELEASE: ${{ vars.NATIVES_RELEASE || 'v0.1.0-alpha' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Get Discord libraries from the release jar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="$RUNNER_TEMP/natives"
+          mkdir -p "$dir"
+          gh release download "$NATIVES_RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.jar' --dir "$dir"
+          cd "$dir"
+          jar xf *.jar chainlink/natives/windows-x64/discord_partner_sdk.dll chainlink/natives/macos/libdiscord_partner_sdk.dylib
+          ls -l chainlink/natives/windows-x64 chainlink/natives/macos
+
+      - name: Build
+        run: |
+          n="$RUNNER_TEMP/natives/chainlink/natives"
+          ./gradlew build --no-daemon \
+            "-PdiscordSdkDll=$n/windows-x64/discord_partner_sdk.dll" \
+            "-PdiscordSdkDylib=$n/macos/libdiscord_partner_sdk.dylib"
+
+      - name: Check the jar holds both Mac and Windows libraries
+        run: |
+          list=$(jar tf build/libs/chainlink-*.jar)
+          echo "$list" | grep -q 'chainlink/natives/windows-x64/discord_partner_sdk.dll' || { echo "Windows library missing"; exit 1; }
+          echo "$list" | grep -q 'chainlink/natives/macos/libdiscord_partner_sdk.dylib' || { echo "Mac library missing"; exit 1; }
+          echo "Both libraries are in the jar."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chainlink-jar-${{ runner.os }}
+          path: build/libs/chainlink-*.jar
+          if-no-files-found: error
