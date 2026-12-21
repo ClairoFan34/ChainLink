@@ -327,7 +327,7 @@ public final class FriendsScreen extends Screen {
             }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
             case ONLINE -> (showOthers ? "Not seen with Chain Link yet" : "Closed Minecraft") + mc;
-            case OFFLINE -> "Offline or appearing offline" + mc;
+            case OFFLINE -> "Offline" + mc;
         };
     }
 

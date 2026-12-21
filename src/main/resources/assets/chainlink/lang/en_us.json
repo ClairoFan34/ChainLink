@@ -80,7 +80,7 @@
   "chainlink.world.open": "Open to friends · %s playing",
   "chainlink.world.open_button": "Open to friends",
   "chainlink.invite.result.sent": "Invited %s. They've been added to your whitelist.",
-  "chainlink.invite.result.sent_offline": "Invited %s. They show as offline, so they'll see the invite in Discord when they're back, or right away if they're only appearing offline.",
+  "chainlink.invite.result.sent_offline": "Invited %s. They're offline, so they'll see the invite in Discord when they're back.",
   "chainlink.invite.result.need_name": "Add %s's Minecraft name first.",
   "chainlink.invite.result.not_hosting": "Open your world to friends first.",
   "chainlink.invite.result.not_found": "No Minecraft account has %s's name. Check it and try again.",
