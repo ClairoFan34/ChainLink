@@ -194,6 +194,10 @@ public interface DiscordNative extends Library {
     void Discord_ClientResult_Drop(Pointer self);
     void Discord_ClientResult_Error(Pointer self, DString returnValue);
     byte Discord_ClientResult_Successful(Pointer self);
+    int Discord_ClientResult_ErrorCode(Pointer self);
+
+    /** Discord's "You are already friends with that user" (friends of the requested type). */
+    int ERROR_ALREADY_FRIENDS = 80007;
 
     // ---- relationships and users ----
 
