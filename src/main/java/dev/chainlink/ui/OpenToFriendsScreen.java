@@ -32,6 +32,8 @@ import java.util.Set;
  */
 public final class OpenToFriendsScreen extends Screen {
     private static final int ROW = 24;
+    /** Space between a section's box and what's in it, and the width of the settings inside theirs. */
+    private static final int BOX_PAD = 5, SIDE_W = 174;
     private final Screen parent;
     private final Set<Long> picked = new LinkedHashSet<>();
     /** "Also post the link to the Discord channel": off every time, the host ticks it when they want it. */
@@ -119,9 +121,16 @@ public final class OpenToFriendsScreen extends Screen {
         g.fill(x + 1, y + 1, x + w - 1, y + 22, Ore.BLACK);
         g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.heading", world).getString(), w - 16), x + 8, y + 8, Ore.WHITE, false);
 
-        int leftW = w - 190, colY = y + 30, listH = h - 30 - 36;
-        drawPicker(g, mx, my, x + 8, colY, leftW - 8, listH);
-        drawSide(g, mx, my, x + leftW + 8, colY, 174, listH, server);
+        // Two separate boxes in different shades: who can join (darker) and the scrolling settings (lighter).
+        int boxY = y + 26, boxH = h - 26 - 38;
+        int sideBoxW = SIDE_W + BOX_PAD + 8; // the scrollbar sits in the wider right margin
+        int sideBoxX = x + w - 6 - sideBoxW;
+        int pickBoxX = x + 6, pickBoxW = sideBoxX - 5 - pickBoxX;
+        Ore.box(g, pickBoxX, boxY, pickBoxW, boxH, Ore.SECTION_DARK);
+        Ore.box(g, sideBoxX, boxY, sideBoxW, boxH, Ore.SECTION_LIGHT);
+        int colY = boxY + BOX_PAD, listH = boxH - 2 * BOX_PAD;
+        drawPicker(g, mx, my, pickBoxX + BOX_PAD, colY, pickBoxW - 2 * BOX_PAD, listH);
+        drawSide(g, mx, my, sideBoxX + BOX_PAD, colY, SIDE_W, listH, server);
 
         // Footer
         int fy = y + h - 30;
@@ -137,8 +146,10 @@ public final class OpenToFriendsScreen extends Screen {
     }
 
     private void drawPicker(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
-        g.drawString(font, Component.translatable("chainlink.open.who"), x, y, Ore.MUTED, false);
+        Component who = Component.translatable("chainlink.open.who");
+        g.drawString(font, who, x, y, Ore.MUTED, false);
         String count = picked.size() + " selected";
+        if (font.width(who) + 6 + font.width(count) > w) count = String.valueOf(picked.size()); // small windows
         g.drawString(font, count, x + w - font.width(count), y, Ore.MUTED, false);
         int top = y + 12, bottom = y + h;
         if (!Social.get().ready()) {
@@ -181,7 +192,7 @@ public final class OpenToFriendsScreen extends Screen {
      * post. It scrolls when it doesn't fit.
      */
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y, int w, int h, IntegratedServer server) {
-        sideX = x;
+        sideX = x - BOX_PAD;
         int first = hits.size();
         int maxScroll = Math.max(0, sideContentH - h);
         sideScroll = Math.max(0, Math.min(sideScroll, maxScroll));
