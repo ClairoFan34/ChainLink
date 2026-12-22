@@ -7,6 +7,8 @@ import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.core.social.FriendView;
 import dev.chainlink.core.social.HostBeacon;
+import dev.chainlink.core.social.JoinDesk;
+import dev.chainlink.core.social.JoinKeys;
 import dev.chainlink.core.social.OpenWorlds;
 import dev.chainlink.core.social.Presence;
 import dev.chainlink.host.HostSafety;
@@ -56,6 +58,8 @@ public final class Social {
     private final OpenWorlds worlds = new OpenWorlds();
     /** What friends' statuses said about their worlds at the last refresh. */
     private Map<Long, OpenWorlds.Seen> seenHosts = Map.of();
+    /** Friends' party ids at the last refresh; see {@link HostBeacon} for what they hold. */
+    private Map<Long, String> parties = Map.of();
     /** Minecraft names the host typed for friends without Chain Link, saved on this computer. */
     private dev.chainlink.core.social.KnownNames typedNames;
     /** Friends seen running Chain Link since the game started. Memory only. */
@@ -70,8 +74,19 @@ public final class Social {
     /** The signed-in Discord user's id, or 0 until known. */
     private long selfId;
 
-    /** Identifies this opening of our world, or null while not hosting. */
-    private String session;
+    /** Answers friends who press Join on our world, or null while not hosting. */
+    private JoinDesk desk;
+
+    /** We pressed Join on a friend's world and are waiting for their game to send the address. */
+    private record Asking(long hostId, String session, JoinKeys keys, long since) {}
+
+    private Asking asking;
+    private static final long ASK_TIMEOUT_MS = 30_000;
+    /** Starts the join secret of a Chain Link world. The host's Discord id follows; the address is never in it. */
+    private static final String HOST_SECRET = "cl-host~";
+    /** A host whose invite was accepted in Discord itself, waiting until we can see their world. 0 for none. */
+    private long wantedHost;
+    private long wantedSince;
     private String lastPresenceSignature = "";
     private long lastPresenceAt;
     /** Whether Chain Link has put anything in the player's Discord status since connecting. */
@@ -193,7 +208,7 @@ public final class Social {
             pendingJoin = secret;
             return;
         }
-        joinBySecret(secret, Optional.empty());
+        acceptSecret(secret);
     }
 
     private void runPendingJoin() {
@@ -202,7 +217,31 @@ public final class Social {
         if (mc.getOverlay() != null || mc.screen == null && mc.level == null) return;
         String secret = pendingJoin;
         pendingJoin = null;
-        joinBySecret(secret, Optional.empty());
+        acceptSecret(secret);
+    }
+
+    /** Someone pressed Join in Discord itself. */
+    private void acceptSecret(String secret) {
+        if (secret == null || !secret.startsWith(HOST_SECRET)) {
+            joinBySecret(secret, Optional.empty()); // from a host with an older Chain Link
+            return;
+        }
+        try {
+            wantedHost = Long.parseUnsignedLong(secret.substring(HOST_SECRET.length()));
+            wantedSince = 0;
+        } catch (NumberFormatException e) {
+            toast("chainlink.invite.bad_address");
+        }
+    }
+
+    private void joinWantedHost() {
+        if (wantedHost == 0) return;
+        long now = System.currentTimeMillis();
+        if (wantedSince == 0) wantedSince = now;
+        long host = wantedHost;
+        if (worlds.from(host).isEmpty() && now - wantedSince < ASK_TIMEOUT_MS) return; // friends may still be loading
+        wantedHost = 0;
+        join(host);
     }
 
     // ---- presence ----
@@ -212,6 +251,8 @@ public final class Social {
         safely("pending join", this::runPendingJoin);
         if (!ready()) return;
         safely("friends' worlds", this::updateWorlds);
+        safely("join from Discord", this::joinWantedHost);
+        safely("join answer", this::checkAnswer);
         safely("presence", () -> {
             if (!ChainLinkSettings.discordStatus()) {
                 hidePresence();
@@ -219,8 +260,8 @@ public final class Social {
             }
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
-            if (hosting && session == null) session = HostBeacon.newSession();
-            if (!hosting) session = null;
+            if (hosting && desk == null) desk = new JoinDesk();
+            if (!hosting) desk = null;
             Presence.Where where = hosting ? Presence.Where.HOSTING : mc.level != null ? Presence.Where.IN_WORLD : Presence.Where.MENUS;
             int players = 1, max = 8;
             IntegratedServer server = mc.getSingleplayerServer();
@@ -230,19 +271,22 @@ public final class Social {
             }
             String details = Presence.details(mc.getUser().getName());
             Optional<JoinAddress> address = hosting ? ChainLinkClient.LINK.address() : Optional.empty();
-            String party = address.map(this::beacon).orElse(null); // changes when the address or the whitelist does
+            String party = asking != null ? HostBeacon.Ask.encode(asking.keys().publicKey(), asking.session())
+                    : address.map(this::hostParty).orElse(null);
+            if (!hosting) max = 1; // only matters while asking, when there's a party but no world
             String signature = where + "|" + details + "|" + party + "|" + players + "|" + max;
             long now = System.currentTimeMillis();
             if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
             lastPresenceSignature = signature;
             lastPresenceAt = now;
-            publish(where, details, party, players, max, address.map(JoinAddress::serverAddress).orElse(null));
+            publish(where, details, party, players, max, hosting && selfId() != 0 ? HOST_SECRET + Long.toUnsignedString(selfId()) : null);
         });
     }
 
     /** Discord status is off in settings: take Chain Link out of the player's Discord status, once. */
     private void hidePresence() {
-        session = null;
+        desk = null;
+        asking = null;
         lastPresenceSignature = "";
         if (!presenceShown) return;
         presenceShown = false;
@@ -267,7 +311,7 @@ public final class Social {
             lib.Discord_Activity_SetType(activity, DiscordNative.ACTIVITY_TYPE_PLAYING);
             lib.Discord_Activity_SetDetails(activity, Handles.in(details));
             lib.Discord_Activity_SetState(activity, Handles.in(where.text));
-            if (party != null && joinSecret != null) {
+            if (party != null) {
                 partyHandle = Handles.newHandle();
                 lib.Discord_ActivityParty_Init(partyHandle);
                 lib.Discord_ActivityParty_SetId(partyHandle, Handles.in(party));
@@ -275,7 +319,10 @@ public final class Social {
                 lib.Discord_ActivityParty_SetMaxSize(partyHandle, max);
                 lib.Discord_ActivityParty_SetPrivacy(partyHandle, DiscordNative.PARTY_PRIVATE);
                 lib.Discord_Activity_SetParty(activity, partyHandle);
-                // Lets Discord's own Join button work if the host invites someone from Discord themselves.
+            }
+            if (party != null && joinSecret != null) {
+                // Lets Discord's own Join button work if the host invites someone from Discord themselves. It only
+                // says whose world it is; their game then asks ours for the address like any other Join.
                 secrets = Handles.newHandle();
                 lib.Discord_ActivitySecrets_Init(secrets);
                 lib.Discord_ActivitySecrets_SetJoin(secrets, Handles.in(joinSecret));
@@ -304,7 +351,7 @@ public final class Social {
     public void onLinkClosed() {
         if (!ready()) return;
         safely("clear presence", () -> {
-            session = null;
+            desk = null;
             lastPresenceSignature = "";
             lastPresenceAt = 0;
             tick();
@@ -331,8 +378,10 @@ public final class Social {
         cachedAt = now;
         try {
             Map<Long, OpenWorlds.Seen> hosts = new HashMap<>();
-            List<FriendView.Friend> all = readFriends(hosts);
+            Map<Long, String> read = new HashMap<>();
+            List<FriendView.Friend> all = readFriends(hosts, read);
             seenHosts = hosts;
+            parties = read;
             for (FriendView.Friend f : all) if (f.hasChainLink()) seenWithChainLink.add(f.discordId());
             cachedAll = all;
             cachedFriends = FriendView.chainLinkOnly(all, seenWithChainLink);
@@ -343,7 +392,7 @@ public final class Social {
         return true;
     }
 
-    private List<FriendView.Friend> readFriends(Map<Long, OpenWorlds.Seen> hosts) {
+    private List<FriendView.Friend> readFriends(Map<Long, OpenWorlds.Seen> hosts, Map<Long, String> parties) {
         List<FriendView.Friend> out = new ArrayList<>();
         DiscordNative.HandleSpan span = new DiscordNative.HandleSpan();
         lib.Discord_Client_GetRelationships(client, span);
@@ -362,7 +411,7 @@ public final class Social {
                         if (link == FriendView.Link.FRIEND) { // Discord's list caught up
                             if (answeredRequests().remove(id)) saveAnsweredRequests();
                         } else if (answeredRequests().contains(id)) link = FriendView.Link.FRIEND;
-                        out.add(friendFrom(user, link, hosts));
+                        out.add(friendFrom(user, link, hosts, parties));
                     } finally {
                         lib.Discord_UserHandle_Drop(user);
                     }
@@ -385,7 +434,8 @@ public final class Social {
         };
     }
 
-    private FriendView.Friend friendFrom(Memory user, FriendView.Link link, Map<Long, OpenWorlds.Seen> hosts) {
+    private FriendView.Friend friendFrom(Memory user, FriendView.Link link, Map<Long, OpenWorlds.Seen> hosts,
+                                         Map<Long, String> parties) {
         long id = lib.Discord_UserHandle_Id(user);
         DiscordNative.DString s = new DiscordNative.DString();
         lib.Discord_UserHandle_DisplayName(user, s);
@@ -408,6 +458,7 @@ public final class Social {
             }
         }
         hosts.put(id, seen(where, party));
+        if (party != null) parties.put(id, party);
         if (mcName.isPresent()) rememberName(id, mcName.get());
         if (mcName.isEmpty()) mcName = typedNames().get(id);
         if (mcName.isEmpty()) mcName = knownNames().get(id); // offline, or not in Minecraft right now
@@ -609,21 +660,40 @@ public final class Social {
     }
 
     /**
-     * The party id that tells allowed friends' games about this world. When the whitelist is too long to fit,
-     * friends who are running Chain Link now go first.
+     * The party id to publish while hosting: the address, sealed for the allowed friends who pressed Join just now, or
+     * else who is allowed. When the whitelist is too long to fit, friends who are running Chain Link now go first.
      */
-    private String beacon(JoinAddress address) {
+    private String hostParty(JoinAddress address) {
         java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
         List<HostSafety.Allowed> allowed = new ArrayList<>(HostSafety.allowed());
         allowed.removeIf(a -> a.id().equals(me));
-        if (allowed.size() > HostBeacon.capacity(address)) {
+        if (allowed.size() > HostBeacon.CAPACITY) {
             java.util.Set<String> playing = new java.util.HashSet<>();
             for (FriendView.Friend f : cachedAll) {
                 if (f.hasChainLink()) f.minecraftName().map(SafetyCheck::nameKey).ifPresent(playing::add);
             }
             allowed.sort(java.util.Comparator.comparing(a -> !playing.contains(SafetyCheck.nameKey(a.name()))));
         }
-        return HostBeacon.encode(session, address, allowed.stream().map(HostSafety.Allowed::id).toList());
+        return desk.partyId(allowedAsking(allowed), address, allowed.stream().map(HostSafety.Allowed::id).toList(),
+                System.currentTimeMillis());
+    }
+
+    /**
+     * The keys of friends asking to join who are on the whitelist. Discord vouches for the Discord account a status
+     * belongs to, so a friend can't claim a Minecraft name that was allowed for a different Discord friend.
+     */
+    private List<String> allowedAsking(List<HostSafety.Allowed> allowed) {
+        List<String> keys = new ArrayList<>();
+        for (FriendView.Friend f : cachedAll) {
+            Optional<HostBeacon.Ask> ask = HostBeacon.Ask.parse(parties.get(f.discordId())).filter(a -> a.isFor(desk.session()));
+            if (ask.isEmpty() || f.minecraftName().isEmpty()) continue;
+            String name = SafetyCheck.nameKey(f.minecraftName().get());
+            if (allowed.stream().noneMatch(a -> SafetyCheck.nameKey(a.name()).equals(name))) continue;
+            boolean someoneElse = dev.chainlink.host.WorldAllowLists.saved(Minecraft.getInstance().getSingleplayerServer()).stream()
+                    .anyMatch(p -> SafetyCheck.nameKey(p.name()).equals(name) && p.discordId() != 0 && p.discordId() != f.discordId());
+            if (!someoneElse) keys.add(ask.get().guestKey());
+        }
+        return keys;
     }
 
     // ---- friends' worlds ----
@@ -650,6 +720,7 @@ public final class Social {
     private static OpenWorlds.Seen seen(Optional<Presence.Where> where, String party) {
         if (where.isEmpty()) return OpenWorlds.Seen.UNKNOWN; // offline, or their Chain Link lost Discord for a moment
         if (where.get() != Presence.Where.HOSTING) return OpenWorlds.Seen.NOT_OPEN;
+        if (HostBeacon.Answer.parse(party).isPresent() || HostBeacon.Ask.parse(party).isPresent()) return OpenWorlds.Seen.BUSY;
         java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
         return HostBeacon.parse(party).filter(b -> b.allows(me)).map(OpenWorlds.Seen::open).orElse(OpenWorlds.Seen.NOT_OPEN);
     }
@@ -700,14 +771,40 @@ public final class Social {
         }
     }
 
-    /** Joins a friend's open world: the Join button on the pop-up, the friends list and the worlds list. */
+    /** Asks a friend's game to let us into their open world, then joins: the Join button on the pop-up, the friends list and the worlds list. */
     public void join(long hostId) {
         Optional<HostBeacon> world = worlds.from(hostId);
         if (world.isEmpty()) {
             toast("chainlink.join.gone");
             return;
         }
-        joinBySecret(world.get().address().serverAddress(), displayName(hostId));
+        if (!ChainLinkSettings.discordStatus()) {
+            toast("chainlink.join.status_off"); // asking goes through our own status
+            return;
+        }
+        String session = world.get().session();
+        if (asking != null && asking.hostId() == hostId && asking.session().equals(session)) return; // already waiting
+        asking = new Asking(hostId, session, new JoinKeys(), System.currentTimeMillis());
+        dev.chainlink.ui.OreToast.info(Component.translatable("chainlink.join.asking.title", displayName(hostId).orElse("your friend")),
+                Component.translatable("chainlink.join.asking.body"));
+    }
+
+    /** Joins once the host's game has answered, or gives up. */
+    private void checkAnswer() {
+        if (asking == null) return;
+        Asking a = asking;
+        Optional<JoinAddress> address = HostBeacon.Answer.parse(parties.get(a.hostId()))
+                .filter(answer -> answer.session().equals(a.session())).flatMap(answer -> answer.read(a.keys()));
+        if (address.isPresent()) {
+            asking = null;
+            if (!inWorldOf(a.hostId())) joinBySecret(address.get().serverAddress(), displayName(a.hostId()));
+        } else if (worlds.from(a.hostId()).filter(w -> w.session().equals(a.session())).isEmpty()) {
+            asking = null;
+            toast("chainlink.join.gone");
+        } else if (System.currentTimeMillis() - a.since() >= ASK_TIMEOUT_MS) {
+            asking = null;
+            toast("chainlink.join.no_answer");
+        }
     }
 
     // ---- joining ----

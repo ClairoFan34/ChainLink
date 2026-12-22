@@ -14,12 +14,16 @@ import java.util.Optional;
  * their world. Fed with what friends' Discord statuses say, about once a second.
  */
 public final class OpenWorlds {
-    /** What a friend's status says. UNKNOWN: they look offline, which may be a short connection drop. */
-    public enum State { OPEN, NOT_OPEN, UNKNOWN }
+    /**
+     * What a friend's status says. BUSY: still hosting, but their status is being used to let someone join, so it
+     * doesn't say who is allowed right now. UNKNOWN: they look offline, which may be a short connection drop.
+     */
+    public enum State { OPEN, NOT_OPEN, BUSY, UNKNOWN }
 
     /** @param beacon set only when {@code state} is OPEN: hosting, and this player is allowed in */
     public record Seen(State state, HostBeacon beacon) {
         public static final Seen NOT_OPEN = new Seen(State.NOT_OPEN, null);
+        public static final Seen BUSY = new Seen(State.BUSY, null);
         public static final Seen UNKNOWN = new Seen(State.UNKNOWN, null);
 
         public static Seen open(HostBeacon beacon) {
@@ -45,6 +49,7 @@ public final class OpenWorlds {
         for (Iterator<Map.Entry<Long, Entry>> it = open.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Long, Entry> e = it.next();
             State state = seen.getOrDefault(e.getKey(), Seen.UNKNOWN).state();
+            if (state == State.BUSY) e.setValue(new Entry(e.getValue().beacon(), now));
             if (state == State.NOT_OPEN) {
                 closed.add(e.getKey());
                 it.remove();

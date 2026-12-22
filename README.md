@@ -60,8 +60,8 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 ## Known limits
 
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
-- While you host, your world's address is in your Discord status. Discord doesn't show it, but someone with their own tools could read it. The whitelist is what keeps them out.
-- Pop-ups reach about 20 allowed friends at a time; friends who are playing go first.
+- Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
+- Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source

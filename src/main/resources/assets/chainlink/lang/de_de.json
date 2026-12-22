@@ -203,5 +203,9 @@
   "chainlink.open.some_need_link": "%s Freunde sehen gerade keine Meldung. Der Link ist kopiert, damit du ihn schicken kannst.",
   "chainlink.open.some_need_link_nocopy": "%s Freunde sehen gerade keine Meldung. Schick ihnen den Link.",
   "chainlink.open.allowed_status_off": "%s Freunde stehen auf deiner Whitelist und der Link ist kopiert. Keine Meldungen: Dein Discord-Status ist aus.",
-  "chainlink.open.allowed_status_off_nocopy": "%s Freunde stehen auf deiner Whitelist. Keine Meldungen: Dein Discord-Status ist aus."
+  "chainlink.open.allowed_status_off_nocopy": "%s Freunde stehen auf deiner Whitelist. Keine Meldungen: Dein Discord-Status ist aus.",
+  "chainlink.join.asking.title": "Beitritt zu %s",
+  "chainlink.join.asking.body": "Das andere Spiel wird um Einlass gebeten…",
+  "chainlink.join.no_answer": "Das andere Spiel hat nicht geantwortet. Wenn du in Discord auf Unsichtbar bist, stell dich auf Online und versuch es erneut, oder frag nach dem Link.",
+  "chainlink.join.status_off": "Zum Beitreten wird dein Discord-Status gebraucht. Schalte ihn in den Optionen von Chain Link ein oder frag nach dem Link."
 }

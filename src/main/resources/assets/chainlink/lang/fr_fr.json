@@ -203,5 +203,9 @@
   "chainlink.open.some_need_link": "%s amis ne verront pas d'alerte pour l'instant. Le lien est copié pour que vous puissiez l'envoyer.",
   "chainlink.open.some_need_link_nocopy": "%s amis ne verront pas d'alerte pour l'instant. Envoyez-leur le lien.",
   "chainlink.open.allowed_status_off": "%s amis ajoutés à votre liste blanche et lien copié. Pas d'alerte : votre statut Discord est désactivé.",
-  "chainlink.open.allowed_status_off_nocopy": "%s amis ajoutés à votre liste blanche. Pas d'alerte : votre statut Discord est désactivé."
+  "chainlink.open.allowed_status_off_nocopy": "%s amis ajoutés à votre liste blanche. Pas d'alerte : votre statut Discord est désactivé.",
+  "chainlink.join.asking.title": "Connexion à %s",
+  "chainlink.join.asking.body": "Demande d'accès à son jeu…",
+  "chainlink.join.no_answer": "Son jeu n'a pas répondu. Si vous êtes Invisible sur Discord, passez En ligne et réessayez, ou demandez le lien.",
+  "chainlink.join.status_off": "Pour rejoindre, votre statut Discord doit être actif. Activez-le dans les Paramètres de Chain Link, ou demandez le lien."
 }

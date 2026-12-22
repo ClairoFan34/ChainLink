@@ -203,5 +203,9 @@
   "chainlink.open.some_need_link": "%s amigos no verán el aviso ahora. El enlace está copiado para que se lo envíes.",
   "chainlink.open.some_need_link_nocopy": "%s amigos no verán el aviso ahora. Envíales el enlace.",
   "chainlink.open.allowed_status_off": "%s amigos añadidos a tu lista blanca y enlace copiado. Sin avisos: tu estado de Discord está desactivado.",
-  "chainlink.open.allowed_status_off_nocopy": "%s amigos añadidos a tu lista blanca. Sin avisos: tu estado de Discord está desactivado."
+  "chainlink.open.allowed_status_off_nocopy": "%s amigos añadidos a tu lista blanca. Sin avisos: tu estado de Discord está desactivado.",
+  "chainlink.join.asking.title": "Entrando con %s",
+  "chainlink.join.asking.body": "Pidiendo a su juego que te deje entrar…",
+  "chainlink.join.no_answer": "Su juego no respondió. Si estás en Invisible en Discord, ponte En línea e inténtalo de nuevo, o pide el enlace.",
+  "chainlink.join.status_off": "Para entrar hace falta tu estado de Discord. Actívalo en los Ajustes de Chain Link o pide el enlace."
 }
