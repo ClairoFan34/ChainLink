@@ -27,6 +27,10 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Open to friends**: pick friends, review the safety checks, open the world and notify everyone you picked in one step.
 - **Hosting panel**: see who's allowed and who's in your world, remove people, copy the link, or **Close to friends** to shut the link while you keep playing.
 
+### Mod check
+- Before you join a friend's world, Chain Link compares your mods with the host's. If they don't match, it lists what to install, change or remove, with buttons to copy the list and open your mods folder. **Join anyway** skips it.
+- Mods that only change your own game, like shaders, are left out. Both players need a Chain Link version with the check.
+
 ### Safe by default
 - The whitelist goes on before anyone can join, and Chain Link won't share the link while it's off.
 - Clear warnings if guests can use commands (Allow Cheats on) or if account checks are off (offline mode), with a one-click **Fix** where possible.
@@ -90,7 +94,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ## Project layout
 
-- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds and webhooks, with unit tests.
+- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds, webhooks and mod lists, with unit tests.
 - `src/main/java/dev/chainlink/` is the mod itself: the Discord bridge, e4mc bridge, screens and mixins.
 
 ## License
