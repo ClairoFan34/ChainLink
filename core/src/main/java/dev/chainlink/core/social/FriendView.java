@@ -84,6 +84,26 @@ public final class FriendView {
         return out;
     }
 
+    /** One part of the "Who can join" list. */
+    public record PickGroup(boolean chainLink, boolean online, List<Friend> friends) {}
+
+    /**
+     * The "Who can join" list: Chain Link friends online, then offline, then other Discord friends online, then
+     * offline. Empty parts are left out. Online friends keep the order of {@link #group}, so those playing come first.
+     */
+    public static List<PickGroup> pickGroups(List<Friend> withChainLink, List<Friend> others, String search) {
+        List<PickGroup> out = new ArrayList<>();
+        for (boolean chainLink : new boolean[] {true, false}) {
+            List<Friend> online = new ArrayList<>(), offline = new ArrayList<>();
+            for (Group g : group(chainLink ? withChainLink : others, search)) {
+                (g.section() == Section.OFFLINE ? offline : online).addAll(g.friends());
+            }
+            if (!online.isEmpty()) out.add(new PickGroup(chainLink, true, List.copyOf(online)));
+            if (!offline.isEmpty()) out.add(new PickGroup(chainLink, false, List.copyOf(offline)));
+        }
+        return out;
+    }
+
     /**
      * Whether a Discord name is a nickname, that is, not just the player's Minecraft name. Case, spaces and
      * punctuation don't count, so "Steve", "steve" and "Ste_ve" are the same name. Unknown Minecraft name: false.

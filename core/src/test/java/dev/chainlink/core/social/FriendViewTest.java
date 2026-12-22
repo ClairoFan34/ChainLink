@@ -91,4 +91,17 @@ class FriendViewTest {
         assertFalse(FriendView.isNickname("ImShur", Optional.empty()));
         assertFalse(FriendView.isNickname("", Optional.of("Shurberry")));
     }
+
+    @Test
+    void whoCanJoinListsChainLinkFriendsFirstThenOnlineBeforeOffline() {
+        var link = List.of(f(1, "Aoff", false, null, false), f(2, "Zon", true, null, false),
+                f(3, "Yplaying", true, Presence.Where.IN_WORLD, false));
+        var others = List.of(f(4, "Boff", false, null, false), f(5, "Con", true, null, false));
+        var groups = FriendView.pickGroups(link, others, "");
+        assertEquals(List.of(3L, 2L, 1L, 5L, 4L),
+                groups.stream().flatMap(g -> g.friends().stream()).map(FriendView.Friend::discordId).toList());
+        assertEquals(List.of(true, true, false, false), groups.stream().map(FriendView.PickGroup::chainLink).toList());
+        assertEquals(List.of(true, false, true, false), groups.stream().map(FriendView.PickGroup::online).toList());
+        assertEquals(1, FriendView.pickGroups(link, others, "con").size());
+    }
 }
