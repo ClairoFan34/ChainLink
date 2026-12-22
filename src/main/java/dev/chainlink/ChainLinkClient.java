@@ -10,6 +10,7 @@ import dev.chainlink.discord.Social;
 import dev.chainlink.ui.FriendsScreen;
 import dev.chainlink.ui.FriendWorldEntries;
 import dev.chainlink.ui.HostingScreen;
+import dev.chainlink.ui.MenuHotkey;
 import dev.chainlink.ui.OpenToFriendsScreen;
 import dev.chainlink.ui.OreToast;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -87,6 +88,7 @@ public final class ChainLinkClient {
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenInit);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenRender);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenClick);
+        MenuHotkey.register(NeoForge.EVENT_BUS);
     }
 
     /** From {@code ChatComponentMixin}. Never throws. */
@@ -103,9 +105,7 @@ public final class ChainLinkClient {
         DiscordSession.get().tick();
         try {
             Minecraft mc = Minecraft.getInstance();
-            while (FRIENDS_KEY.consumeClick()) {
-                if (mc.screen == null) mc.setScreen(new FriendsScreen(null));
-            }
+            MenuHotkey.tick();
             while (JOIN_KEY.consumeClick()) {
                 if (mc.screen == null) OreToast.joinKey();
             }

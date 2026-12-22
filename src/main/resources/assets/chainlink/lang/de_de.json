@@ -38,7 +38,7 @@
   "chainlink.join.confirm.title": "%s beitreten?",
   "chainlink.join.confirm.body": "Du verlässt deine jetzige Welt. Ist es deine eigene, wird sie vorher gespeichert.",
   "key.categories.chainlink": "Chain Link",
-  "key.chainlink.friends": "Freundesliste öffnen",
+  "key.chainlink.friends": "Chain-Link-Menü öffnen oder schließen",
   "chainlink.button.friends": "Freunde",
   "chainlink.button.friends_count": "Freunde (%s offen)",
   "chainlink.button.copy_short": "Kopieren",

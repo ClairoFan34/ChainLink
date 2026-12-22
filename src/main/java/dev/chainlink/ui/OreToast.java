@@ -84,7 +84,7 @@ public final class OreToast implements Toast {
         }
         int textW = W - textX - (hosting ? 52 : 6);
         g.drawString(font, Ore.fit(font, title.getString(), textW), textX, 7, Ore.WHITE, false);
-        Component second = hosting && Minecraft.getInstance().screen == null
+        Component second = hosting && Minecraft.getInstance().screen == null && JoinKey.bound()
                 ? Component.translatable("chainlink.hosting.toast.key", JoinKey.label()) : body;
         g.drawString(font, Ore.fit(font, second.getString(), textW), textX, 19, Ore.MUTED, false);
         if (hosting) {
@@ -125,6 +125,10 @@ public final class OreToast implements Toast {
 
     /** Names the Join key for the toast hint. */
     static final class JoinKey {
+        static boolean bound() {
+            return !dev.chainlink.ChainLinkClient.JOIN_KEY.isUnbound();
+        }
+
         static String label() {
             try {
                 return dev.chainlink.ChainLinkClient.JOIN_KEY.getTranslatedKeyMessage().getString();

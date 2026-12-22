@@ -38,7 +38,7 @@
   "chainlink.join.confirm.title": "Join %s?",
   "chainlink.join.confirm.body": "You'll leave the world you're in now. If it's your own world, it will be saved first.",
   "key.categories.chainlink": "Chain Link",
-  "key.chainlink.friends": "Open friends list",
+  "key.chainlink.friends": "Open or close the Chain Link menu",
   "chainlink.button.friends": "Friends",
   "chainlink.button.friends_count": "Friends (%s open)",
   "chainlink.button.copy_short": "Copy",
