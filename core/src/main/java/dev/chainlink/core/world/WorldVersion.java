@@ -72,6 +72,19 @@ public record WorldVersion(UUID world, int number, String id, List<String> histo
         return Relation.SPLIT;
     }
 
+    /** One line of text, for a file or a message. */
+    public String encode() {
+        return world + " " + number + " " + id + " " + String.join(",", history);
+    }
+
+    /** @throws IllegalArgumentException when the text isn't a version */
+    public static WorldVersion decode(String text) {
+        String[] f = text.split(" ", -1);
+        if (f.length != 4) throw new IllegalArgumentException("Not a version");
+        return new WorldVersion(UUID.fromString(f[0]), Integer.parseInt(f[1]), f[2],
+                f[3].isEmpty() ? List.of() : List.of(f[3].split(",", -1)));
+    }
+
     private static String newId() {
         byte[] b = new byte[8];
         RANDOM.nextBytes(b);

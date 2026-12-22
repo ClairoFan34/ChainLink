@@ -1,45 +1,27 @@
 package dev.chainlink.core.world;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * Every file of one saved world with its size and checksum. Comparing two lists shows which files a friend's copy
- * still needs. Building a list checks every name, so a list from another computer can't point outside the world.
+ * Every file of one saved world with its size and checksum. A copy needs only the files whose checksums it doesn't
+ * have yet. Building a list checks every name, so a list from another computer can't point outside the world.
  */
 public final class WorldFiles {
     static final int MAX_FILES = 200_000;
     private static final String HEADER = "chainlink-files 1";
-    private static final HexFormat HEX = HexFormat.of();
 
     /** One file: its path in the world folder (always with {@code /}), size in bytes and SHA-256 in hex. */
     public record Entry(String path, long size, String sha256) {}
-
-    /** What turns one copy into another: files to get, and files to delete afterwards. */
-    public record Changes(List<Entry> get, List<String> delete) {
-        public boolean isEmpty() {
-            return get.isEmpty() && delete.isEmpty();
-        }
-
-        public long bytes() {
-            return get.stream().mapToLong(Entry::size).sum();
-        }
-    }
 
     private final List<Entry> entries;
     private final long bytes;
@@ -82,24 +64,6 @@ public final class WorldFiles {
         return new WorldFiles(List.copyOf(sorted), total);
     }
 
-    /**
-     * Reads a saved world. The world must not be written to meanwhile, or the list mixes two moments.
-     *
-     * @throws IOException when a file can't be read, or the world can't be shared as it is (the message says why)
-     */
-    public static WorldFiles scan(Path world) throws IOException {
-        List<Entry> out = new ArrayList<>();
-        for (String path : list(world)) {
-            if (!WorldPaths.isShared(path)) continue;
-            out.add(read(world.resolve(path), path));
-        }
-        try {
-            return of(out);
-        } catch (IllegalArgumentException e) {
-            throw new IOException(e.getMessage(), e);
-        }
-    }
-
     /** Paths of all files under a world folder. Links are refused, since they can lead anywhere on the computer. */
     static List<String> list(Path world) throws IOException {
         if (!Files.isDirectory(world)) throw new IOException("Not a world folder: " + world);
@@ -117,41 +81,12 @@ public final class WorldFiles {
         return out;
     }
 
-    private static Entry read(Path file, String path) throws IOException {
-        MessageDigest sha = sha256();
-        long size = 0;
-        byte[] buffer = new byte[1 << 16];
-        try (InputStream in = Files.newInputStream(file)) {
-            for (int n; (n = in.read(buffer)) >= 0; size += n) sha.update(buffer, 0, n);
-        }
-        return new Entry(path, size, HEX.formatHex(sha.digest()));
-    }
-
-    /** Whether a received file is exactly the one on the list. */
-    public static boolean matches(Path file, Entry expected) throws IOException {
-        if (!Files.isRegularFile(file) || Files.size(file) != expected.size()) return false;
-        return read(file, expected.path()).equals(expected);
-    }
-
     public List<Entry> entries() {
         return entries;
     }
 
     public long bytes() {
         return bytes;
-    }
-
-    /** What this copy needs to become {@code wanted}. */
-    public Changes changesTo(WorldFiles wanted) {
-        Map<String, Entry> have = new HashMap<>();
-        for (Entry e : entries) have.put(WorldPaths.key(e.path()), e);
-        List<Entry> get = new ArrayList<>();
-        for (Entry w : wanted.entries) {
-            Entry h = have.remove(WorldPaths.key(w.path()));
-            if (h == null || h.size() != w.size() || !h.sha256().equals(w.sha256())) get.add(w);
-        }
-        List<String> delete = have.values().stream().map(Entry::path).sorted().toList();
-        return new Changes(List.copyOf(get), delete);
     }
 
     /** One line per file: checksum, size, path. */
@@ -172,13 +107,5 @@ public final class WorldFiles {
             out.add(new Entry(parts[2], Long.parseLong(parts[1]), parts[0]));
         }
         return of(out);
-    }
-
-    private static MessageDigest sha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible); // every Java has SHA-256
-        }
     }
 }

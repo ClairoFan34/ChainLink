@@ -14,11 +14,11 @@ import java.util.Properties;
  * The player's Chain Link choices, kept in a small text file ({@code config/chainlink.properties}) so they last
  * between games. Holds no secrets and nothing about friends.
  *
- * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
- * @param hostingPopups  show a pop-up in game when a friend opens a world this player can join. On by default.
+ * @param discordStatus show Chain Link (and an open world) in the player's Discord status. On by default.
+ * @param hostingPopups show a pop-up in game when a friend opens a world this player can join. On by default.
  * @param discordInvites let the player send invites to their world from the Discord app. Off by default; the hosting
  *                       pop-ups don't need it.
- * @param worldBackups   how many past versions of each shared world to keep on this computer, 1 to 10. 1 by default.
+ * @param worldBackups  how many past versions of each shared world to keep on this computer, 1 to 10. 1 by default.
  */
 public record Settings(boolean discordStatus, boolean hostingPopups, boolean discordInvites, int worldBackups) {
     public static final int MIN_BACKUPS = 1;
@@ -32,10 +32,6 @@ public record Settings(boolean discordStatus, boolean hostingPopups, boolean dis
 
     public Settings {
         worldBackups = Math.max(MIN_BACKUPS, Math.min(MAX_BACKUPS, worldBackups));
-    }
-
-    public Settings(boolean discordStatus, boolean hostingPopups, boolean discordInvites) {
-        this(discordStatus, hostingPopups, discordInvites, MIN_BACKUPS);
     }
 
     public Settings withDiscordStatus(boolean on) {

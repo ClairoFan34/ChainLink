@@ -44,6 +44,12 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Friends' worlds** section in the Multiplayer menu showing open worlds you're allowed to join.
 - Sign in with Discord once. Your sign-in is kept in your system's password store (Credential Manager on Windows, Keychain on macOS), and you can sign out at any time.
 
+### Shared worlds
+- Under **Your world > Shared world**, pick allowed friends to keep a copy of the world on their computer. Each friend is asked first and sees the size.
+- While a picked friend plays, the world is copied every 10 minutes, and only changed files are sent. Your own computer also keeps a copy when the world closes.
+- **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).
+- Friends you pick get the whole world, including everyone's inventories, so only pick people you trust. Copies are kept in `chainlink-worlds`, next to `saves`.
+
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three switches, saved in `config/chainlink.properties`:
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list and to show the pop-up when you host.
@@ -68,6 +74,8 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
 - Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.
+- Copies of shared worlds are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. It continues where it stopped if the friend leaves.
+- Changes made after the last 10-minute copy reach friends the next time you both play.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source
@@ -95,7 +103,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ## Project layout
 
-- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds, webhooks and mod lists, with unit tests.
+- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds, webhooks, mod lists and shared worlds, with unit tests.
 - `src/main/java/dev/chainlink/` is the mod itself: the Discord bridge, e4mc bridge, screens and mixins.
 
 ## License

@@ -213,7 +213,11 @@ public final class HostingScreen extends Screen {
         // Footer: note and Done.
         int fy = y + h - footer + 8;
         Component note = status.getString().isEmpty() ? Component.translatable("chainlink.host.quit_note") : status;
-        g.drawString(font, Ore.fit(font, note.getString(), iw - 90), ix, fy + 5,
+        Component sharedLabel = Component.translatable("chainlink.shared.button");
+        int sharedW = font.width(sharedLabel) + 14;
+        button(g, mx, my, ix + iw - 84 - sharedW, fy, sharedW, 18, sharedLabel, Ore.Style.DARK,
+                minecraft.getSingleplayerServer() != null, () -> minecraft.setScreen(new SharedWorldScreen(this)));
+        g.drawString(font, Ore.fit(font, note.getString(), iw - 94 - sharedW), ix, fy + 5,
                 status.getString().isEmpty() ? Ore.MUTED : Ore.AMBER, false);
         button(g, mx, my, ix + iw - 80, fy, 80, 18, Component.translatable("gui.done"), Ore.Style.LIGHT, true, this::onClose);
 
