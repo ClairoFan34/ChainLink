@@ -63,7 +63,7 @@ public final class Social {
     private Map<Long, String> parties = Map.of();
     /** Minecraft names the host typed for friends without Chain Link, saved on this computer. */
     private dev.chainlink.core.social.KnownNames typedNames;
-    /** Friends seen running Chain Link since the game started. Memory only. */
+    /** Friends ever seen running Chain Link: {@link #knownNames} from earlier sessions, plus this one. */
     private final java.util.Set<Long> seenWithChainLink = new java.util.HashSet<>();
     /**
      * Friends whose Chain Link friend request Discord answered with "already friends". Discord keeps listing that
@@ -386,6 +386,8 @@ public final class Social {
             List<FriendView.Friend> all = readFriends(hosts, read);
             seenHosts = hosts;
             parties = read;
+            // A Minecraft name is only remembered from a friend's own Chain Link, so those friends have it.
+            seenWithChainLink.addAll(knownNames().ids());
             for (FriendView.Friend f : all) if (f.hasChainLink()) seenWithChainLink.add(f.discordId());
             cachedAll = all;
             cachedFriends = FriendView.chainLinkOnly(all, seenWithChainLink);

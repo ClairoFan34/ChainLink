@@ -47,13 +47,13 @@ public final class FriendView {
 
     /**
      * Only friends who use Chain Link: running it now, Chain Link friends (stored by Discord, so they show while
-     * offline), seen running it earlier this session, or hosting a world we can join. Discord can't tell us who has Chain Link while it's
-     * closed, and we don't save friend data to disk, so friends only appear once seen this session.
+     * offline), seen running it before, or hosting a world we can join. Discord can't tell us who has Chain Link while it's
+     * closed, so a friend first appears once seen running it, and then stays listed while offline.
      */
-    public static List<Friend> chainLinkOnly(List<Friend> friends, java.util.Set<Long> seenThisSession) {
+    public static List<Friend> chainLinkOnly(List<Friend> friends, java.util.Set<Long> everSeen) {
         return friends.stream()
                 .filter(f -> f.hasChainLink() || f.canJoin() || f.link() != Link.NONE
-                        || seenThisSession.contains(f.discordId()))
+                        || everSeen.contains(f.discordId()))
                 .toList();
     }
 
@@ -61,9 +61,9 @@ public final class FriendView {
      * The rest of the friends list: friends {@link #chainLinkOnly} leaves out, so the two lists never overlap and
      * together hold every friend. Some of these may have Chain Link and just haven't been seen running it yet.
      */
-    public static List<Friend> withoutChainLink(List<Friend> friends, java.util.Set<Long> seenThisSession) {
+    public static List<Friend> withoutChainLink(List<Friend> friends, java.util.Set<Long> everSeen) {
         java.util.Set<Long> with = new java.util.HashSet<>();
-        for (Friend f : chainLinkOnly(friends, seenThisSession)) with.add(f.discordId());
+        for (Friend f : chainLinkOnly(friends, everSeen)) with.add(f.discordId());
         return friends.stream().filter(f -> !with.contains(f.discordId())).toList();
     }
 
@@ -80,6 +80,26 @@ public final class FriendView {
                             .thenComparing(f -> f.displayName().toLowerCase(Locale.ROOT)))
                     .toList();
             if (!in.isEmpty()) out.add(new Group(s, in));
+        }
+        return out;
+    }
+
+    /** One part of the "Who can join" list. */
+    public record PickGroup(boolean chainLink, boolean online, List<Friend> friends) {}
+
+    /**
+     * The "Who can join" list: Chain Link friends online, then offline, then other Discord friends online, then
+     * offline. Empty parts are left out. Online friends keep the order of {@link #group}, so those playing come first.
+     */
+    public static List<PickGroup> pickGroups(List<Friend> withChainLink, List<Friend> others, String search) {
+        List<PickGroup> out = new ArrayList<>();
+        for (boolean chainLink : new boolean[] {true, false}) {
+            List<Friend> online = new ArrayList<>(), offline = new ArrayList<>();
+            for (Group g : group(chainLink ? withChainLink : others, search)) {
+                (g.section() == Section.OFFLINE ? offline : online).addAll(g.friends());
+            }
+            if (!online.isEmpty()) out.add(new PickGroup(chainLink, true, List.copyOf(online)));
+            if (!offline.isEmpty()) out.add(new PickGroup(chainLink, false, List.copyOf(offline)));
         }
         return out;
     }

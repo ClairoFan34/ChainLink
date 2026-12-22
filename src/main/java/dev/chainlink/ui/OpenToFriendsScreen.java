@@ -117,17 +117,11 @@ public final class OpenToFriendsScreen extends Screen {
 
     /**
      * Every Discord friend, whether or not they look online: someone set to Invisible looks offline and shows no
-     * Chain Link, but can still join once they're allowed. Friends seen with Chain Link come first.
+     * Chain Link, but can still join once they're allowed.
      */
     private List<FriendView.Friend> candidates() {
-        List<FriendView.Friend> out = inOrder(Social.get().friends(), "");
-        out.addAll(inOrder(Social.get().otherFriends(), ""));
-        return out;
-    }
-
-    private static List<FriendView.Friend> inOrder(List<FriendView.Friend> friends, String search) {
-        List<FriendView.Friend> out = new ArrayList<>();
-        for (FriendView.Group g : FriendView.group(friends, search)) out.addAll(g.friends());
+        List<FriendView.Friend> out = new ArrayList<>(Social.get().friends());
+        out.addAll(Social.get().otherFriends());
         return out;
     }
 
@@ -220,11 +214,14 @@ public final class OpenToFriendsScreen extends Screen {
         search.setWidth(w);
         search.render(g, mx, my, 0);
         top += SEARCH_H + 4;
-        List<FriendView.Friend> list = inOrder(Social.get().friends(), search.getValue());
-        int withChainLink = list.size();
-        list.addAll(inOrder(Social.get().otherFriends(), search.getValue()));
-        boolean heading = list.size() > withChainLink;
-        int contentH = list.size() * ROW + (heading ? HEADING : 0);
+        List<FriendView.Friend> list = new ArrayList<>();
+        Map<Integer, Component> headings = new LinkedHashMap<>(); // by the row they go above
+        for (FriendView.PickGroup group : FriendView.pickGroups(Social.get().friends(), Social.get().otherFriends(), search.getValue())) {
+            headings.put(list.size(), Component.translatable("chainlink.open.group." + (group.chainLink() ? "chainlink_" : "discord_")
+                    + (group.online() ? "online" : "offline")));
+            list.addAll(group.friends());
+        }
+        int contentH = list.size() * ROW + headings.size() * HEADING;
         scroll = Math.max(0, Math.min(scroll, Math.max(0, contentH - (bottom - top))));
         if (list.isEmpty()) {
             g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.no_match").getString(), w), x, top + 4, Ore.MUTED, false);
@@ -233,8 +230,8 @@ public final class OpenToFriendsScreen extends Screen {
         int cy = top - scroll;
         for (int i = 0; i < list.size(); i++) {
             FriendView.Friend f = list.get(i);
-            if (heading && i == withChainLink) {
-                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.other_friends").getString(), w), x, cy + 3, Ore.MUTED, false);
+            if (headings.containsKey(i)) {
+                g.drawString(font, Ore.fit(font, headings.get(i).getString(), w), x, cy + 3, Ore.MUTED, false);
                 cy += HEADING;
             }
             if (cy + ROW > top && cy < bottom) {

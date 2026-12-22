@@ -169,7 +169,7 @@ public final class FriendsScreen extends Screen {
         int cy = y - scroll;
         if (groups.isEmpty()) {
             int ty = cy + 8;
-            String empty = showOthers ? "chainlink.friends.empty_others" : "chainlink.friends.empty";
+            String empty = !search.getValue().isBlank() ? "chainlink.open.no_match" : showOthers ? "chainlink.friends.empty_others" : "chainlink.friends.empty";
             for (var seq : font.split(Component.translatable(empty), w - 20)) {
                 g.drawString(font, seq, x + 10, ty, Ore.MUTED, false);
                 ty += 10;
@@ -358,7 +358,7 @@ public final class FriendsScreen extends Screen {
                 yield text + mc;
             }
             case IN_MINECRAFT -> Presence.Where.MENUS.text + mc;
-            case ONLINE -> (showOthers ? "Online" : "Closed Minecraft") + mc;
+            case ONLINE -> (showOthers ? "Online" : "Not in Minecraft") + mc;
             case OFFLINE -> "Offline" + mc;
         };
     }
