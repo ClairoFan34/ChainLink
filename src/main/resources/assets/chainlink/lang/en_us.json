@@ -174,7 +174,7 @@
   "chainlink.invite.bad_address": "That invite didn't contain a valid world address.",
   "chainlink.join.asking.title": "Joining %s",
   "chainlink.join.asking.body": "Asking their game to let you in…",
-  "chainlink.join.no_answer": "Their game didn't answer. Try again, or ask them for the join link.",
+  "chainlink.join.no_answer": "Their game didn't answer. If you're Invisible on Discord, set yourself to Online and try again, or ask for the join link.",
   "chainlink.join.status_off": "Joining needs your Discord status. Turn it on in Chain Link's Settings, or ask for the join link.",
   "chainlink.join.gone": "That world isn't open to you any more.",
   "chainlink.hosting.toast.title": "%s is hosting",
