@@ -40,11 +40,11 @@ public final class SharedWorldScreen extends Screen {
         cy += 24;
 
         boolean on = SharedWorld.isShared();
-        var about = font.split(Component.translatable("chainlink.shared.about"), iw - Ore.TOGGLE_W - 24);
+        var about = font.split(Component.translatable("chainlink.shared.about"), iw - Ore.CHECK - 24);
         int boxH = Math.max(24, about.size() * 10 + 10);
         Ore.box(g, ix, cy, iw, boxH, Ore.PICK);
         for (int i = 0; i < about.size(); i++) g.drawString(font, about.get(i), ix + 6, cy + 6 + i * 10, Ore.WHITE, false);
-        Ore.toggle(g, ix + iw - Ore.TOGGLE_W - 8, cy + 6, on);
+        Ore.checkbox(g, font, ix + iw - Ore.CHECK - 8, cy + 6, on);
         hits.add(new Hit(ix, cy, iw, boxH, on ? SharedWorld::turnOff : SharedWorld::turnOn));
         cy += boxH + 6;
 
@@ -84,9 +84,9 @@ public final class SharedWorldScreen extends Screen {
             }
             Ore.avatar(g, font, x + 4, ry + 2, 18, a.name(), a.id(), !member);
             int stateW = font.width(state);
-            g.drawString(font, Ore.fit(font, a.name(), w - Ore.TOGGLE_W - stateW - 56), x + 28, ry + 7, Ore.WHITE, false);
-            g.drawString(font, state, x + w - Ore.TOGGLE_W - 16 - stateW, ry + 7, Ore.MUTED, false);
-            Ore.toggle(g, x + w - Ore.TOGGLE_W - 8, ry + 5, member);
+            g.drawString(font, Ore.fit(font, a.name(), w - Ore.CHECK - stateW - 56), x + 28, ry + 7, Ore.WHITE, false);
+            g.drawString(font, state, x + w - Ore.CHECK - 16 - stateW, ry + 7, Ore.MUTED, false);
+            Ore.checkbox(g, font, x + w - Ore.CHECK - 8, ry + 5, member);
             hits.add(new Hit(x, ry, w, ROW, () -> SharedWorld.setMember(a.id(), a.name(), !member)));
         }
     }
