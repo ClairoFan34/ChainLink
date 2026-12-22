@@ -24,7 +24,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ### Share your world
 - **Copy join link** from the pause menu. It works even when Discord is down.
-- **Open to friends**: pick friends, review the safety checks, open the world and notify everyone you picked in one step.
+- **Open to friends**: pick friends, set the world rules (difficulty, PvP, keep inventory, sleeping), open the world and notify everyone you picked in one step.
 - **Hosting panel**: see who's allowed and who's in your world, remove people, copy the link, or **Close to friends** to shut the link while you keep playing.
 
 ### Mod check

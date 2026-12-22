@@ -10,6 +10,7 @@ import dev.chainlink.e4mc.E4mcBridge;
 import dev.chainlink.host.AllowListScreen;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.host.WorldAllowLists;
+import dev.chainlink.host.WorldRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -19,18 +20,21 @@ import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.HttpUtil;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.level.GameType;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 /**
- * "Open to friends": pick who can join, check safety, then open the world (commands off for guests). The friends
+ * "Open to friends": pick who can join, set the world rules, then open the world (commands off for guests). The friends
  * picked get a pop-up in their game once e4mc has an address and the whitelist is on.
  */
 public final class OpenToFriendsScreen extends Screen {
@@ -49,13 +53,21 @@ public final class OpenToFriendsScreen extends Screen {
 
     /** Vanilla's Open to LAN settings (game mode, commands, port). Made when the screen first opens. */
     private LanSettings lan;
-    /** The right-hand panel (LAN settings, safety checks, join link) scrolls on its own. */
+    /** The right-hand panel (LAN settings, world rules, join link) scrolls on its own. */
     private int sideScroll, sideX = Integer.MAX_VALUE;
     private boolean portFocused;
-    /** The Game Mode dropdown: whether its list is open, and where its box was last drawn. */
-    private boolean modeOpen;
-    private int modeX, modeY;
-    private static final int MODE_W = 90, MODE_ROW = 16;
+    /** The dropdown whose list is open (Game Mode or Difficulty), or null. */
+    private Menu menu;
+    private static final int MENU_W = 90, MENU_ROW = 16;
+
+    /** An open dropdown list: where its box is, what's in it and which one is picked now. */
+    private record Menu(int x, int y, List<Component> names, int selected, IntConsumer pick) {}
+
+    /**
+     * The world rules as shown, and as they were when the screen opened. Until the world is open to friends, changes
+     * wait for the Open button, so leaving the screen changes nothing. After that they apply right away.
+     */
+    private WorldRules rules, rulesBefore;
 
     /** What the world is opened with. An empty port means any free port, like vanilla. */
     private static final class LanSettings {
@@ -69,7 +81,8 @@ public final class OpenToFriendsScreen extends Screen {
     }
 
     private static final int MIN_PORT = 1024, MAX_PORT = 65535;
-    private static final GameType[] MODES = {GameType.SURVIVAL, GameType.CREATIVE, GameType.ADVENTURE, GameType.SPECTATOR};
+    private static final List<GameType> MODES = List.of(GameType.SURVIVAL, GameType.CREATIVE, GameType.ADVENTURE, GameType.SPECTATOR);
+    private static final List<Difficulty> DIFFICULTIES = List.of(Difficulty.PEACEFUL, Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD);
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
@@ -85,14 +98,17 @@ public final class OpenToFriendsScreen extends Screen {
     protected void init() {
         initSearch();
         super.init();
-        modeOpen = false; // also runs when the window is resized
+        menu = null; // also runs when the window is resized
         if (rememberedPicks) return;
         rememberedPicks = true;
         IntegratedServer server = minecraft.getSingleplayerServer();
         // Like vanilla's Open to LAN, guests start in the world's game mode.
-        if (server != null) lan = new LanSettings(server.getDefaultGameType());
+        if (server != null) {
+            lan = new LanSettings(server.getDefaultGameType());
+            rules = rulesBefore = WorldRules.of(server);
+        }
         // Only before opening: once friends can join, ticking someone means letting them in now.
-        if (server == null || (server.isPublished() && !closedToFriends()) || !Social.get().ready()) return;
+        if (server == null || openToFriends(server) || !Social.get().ready()) return;
         List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
         if (saved.isEmpty()) return;
         // Friends without Chain Link: bring back the Minecraft name typed for them before, so they can be picked.
@@ -135,7 +151,7 @@ public final class OpenToFriendsScreen extends Screen {
         hits.clear();
         super.render(g, mx, my, pt);
         int mouseX = mx, mouseY = my;
-        if (modeOpen) mx = my = -1; // nothing under the open dropdown lights up
+        if (menu != null) mx = my = -1; // nothing under the open dropdown lights up
         ChainLinkNav.draw(g, font, width, mx, my, ChainLinkNav.Tab.WORLD, parent,
                 (hx, hy, hw, hh, action) -> hits.add(new Hit(hx, hy, hw, hh, action)), this::onClose);
         int top = ChainLinkNav.HEIGHT + 8;
@@ -161,7 +177,7 @@ public final class OpenToFriendsScreen extends Screen {
         // Footer
         int fy = y + h - 30;
         g.fill(x + 1, fy - 4, x + w - 1, y + h - 1, Ore.PICK);
-        boolean open = server != null && server.isPublished() && !closedToFriends();
+        boolean open = server != null && openToFriends(server);
         String verb = dev.chainlink.settings.ChainLinkSettings.discordStatus() ? "notify" : "allow";
         Component go = open ? Component.translatable("chainlink.open." + verb, picked.size())
                 : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
@@ -169,25 +185,50 @@ public final class OpenToFriendsScreen extends Screen {
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         // No Cancel: the x in the top bar and Esc both close this screen.
         if (!status.getString().isEmpty()) g.drawString(font, Ore.fit(font, status.getString(), w - gw - 28), x + 10, fy + 7, Ore.MUTED, false);
-        if (modeOpen) drawModeList(g, mouseX, mouseY); // last, so it's on top of everything
+        if (menu != null) drawMenu(g, mouseX, mouseY); // last, so it's on top of everything
     }
 
-    /** The open Game Mode list, under its box (moved up if the window is too short). Only its rows can be clicked. */
-    private void drawModeList(GuiGraphics g, int mx, int my) {
+    /** The open dropdown's list, under its box (moved up if the window is too short). Only its rows can be clicked. */
+    private void drawMenu(GuiGraphics g, int mx, int my) {
         hits.clear();
-        int h = MODES.length * MODE_ROW + 2;
-        int y = Math.min(modeY + 19, height - h);
-        Ore.box(g, modeX, y, MODE_W, h, Ore.PICK);
-        g.renderOutline(modeX, y, MODE_W, h, Ore.LIGHT_LOW);
+        Menu m = menu;
+        int h = m.names().size() * MENU_ROW + 2;
+        int y = Math.min(m.y() + 19, height - h);
+        Ore.box(g, m.x(), y, MENU_W, h, Ore.PICK);
+        g.renderOutline(m.x(), y, MENU_W, h, Ore.LIGHT_LOW);
         int cy = y + 1;
-        for (GameType mode : MODES) {
-            boolean over = Ore.inside(mx, my, modeX, cy, MODE_W, MODE_ROW);
-            if (mode == lan.gameMode) g.fill(modeX + 1, cy, modeX + MODE_W - 1, cy + MODE_ROW, Ore.GREEN);
-            else if (over) g.fill(modeX + 1, cy, modeX + MODE_W - 1, cy + MODE_ROW, Ore.DARK);
-            g.drawString(font, mode.getShortDisplayName(), modeX + 6, cy + 4, Ore.WHITE, false);
-            hits.add(new Hit(modeX, cy, MODE_W, MODE_ROW, () -> lan.gameMode = mode));
-            cy += MODE_ROW;
+        for (int i = 0; i < m.names().size(); i++) {
+            int index = i;
+            boolean over = Ore.inside(mx, my, m.x(), cy, MENU_W, MENU_ROW);
+            if (i == m.selected()) g.fill(m.x() + 1, cy, m.x() + MENU_W - 1, cy + MENU_ROW, Ore.GREEN);
+            else if (over) g.fill(m.x() + 1, cy, m.x() + MENU_W - 1, cy + MENU_ROW, Ore.DARK);
+            g.drawString(font, m.names().get(i), m.x() + 6, cy + 4, Ore.WHITE, false);
+            hits.add(new Hit(m.x(), cy, MENU_W, MENU_ROW, () -> m.pick().accept(index)));
+            cy += MENU_ROW;
         }
+    }
+
+    /** A setting picked from a list: label on the left, its box on the right. */
+    private void dropdown(GuiGraphics g, int mx, int my, int x, int y, int w, Component label, List<Component> names,
+                          int selected, boolean enabled, IntConsumer pick) {
+        g.drawString(font, Ore.fit(font, label.getString(), w - MENU_W - 4), x, y + 6, Ore.WHITE, false);
+        int bx = x + w - MENU_W;
+        Ore.box(g, bx, y, MENU_W, 20, Ore.BLACK);
+        boolean isOpen = menu != null && menu.x() == bx && menu.y() == y;
+        if (enabled && (isOpen || Ore.inside(mx, my, bx, y, MENU_W, 20))) g.renderOutline(bx, y, MENU_W, 20, Ore.LIGHT_LOW);
+        g.drawString(font, Ore.fit(font, names.get(selected).getString(), MENU_W - 24), bx + 6, y + 6, enabled ? Ore.WHITE : Ore.MUTED, false);
+        if (!enabled) return;
+        for (int i = 0; i < 4; i++) { // a small down arrow
+            g.fill(bx + MENU_W - 14 + i, y + 8 + i, bx + MENU_W - 7 - i, y + 9 + i, Ore.MUTED);
+        }
+        hits.add(new Hit(bx, y, MENU_W, 20, () -> menu = new Menu(bx, y, names, selected, pick)));
+    }
+
+    /** An on/off setting; the whole row can be clicked. */
+    private void checkRow(GuiGraphics g, int x, int y, int w, Component label, boolean on, Runnable toggle) {
+        Ore.checkbox(g, font, x, y + 4, on);
+        g.drawString(font, Ore.fit(font, label.getString(), w - 18), x + 16, y + 6, Ore.WHITE, false);
+        hits.add(new Hit(x, y, w, 20, toggle));
     }
 
     private void drawPicker(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
@@ -260,7 +301,7 @@ public final class OpenToFriendsScreen extends Screen {
     }
 
     /**
-     * The right-hand panel: LAN settings (before the world is open), safety checks, the join link and the channel
+     * The right-hand panel: anything unsafe, LAN settings (before the world is open), world rules, the join link and the channel
      * post. It scrolls when it doesn't fit.
      */
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y, int w, int h, IntegratedServer server) {
@@ -292,27 +333,31 @@ public final class OpenToFriendsScreen extends Screen {
     private int drawSideContent(GuiGraphics g, int mx, int my, int x, int y, int w, IntegratedServer server) {
         int cy = y;
         boolean open = server != null && server.isPublished();
+        // Nothing is shown while all is well. Before opening, Chain Link itself turns the whitelist on.
+        if (server != null) {
+            SafetyCheck.State state = HostSafety.state(server);
+            int first = cy;
+            if (open && !state.whitelistOn()) {
+                cy = warning(g, mx, my, x, cy, w, "chainlink.check.whitelist_off", HostSafety::turnWhitelistOn);
+            }
+            if (!state.accountChecksOn()) cy = warning(g, mx, my, x, cy, w, "chainlink.check.accounts_off", null);
+            if (open && state.commandsForEveryone()) {
+                cy = warning(g, mx, my, x, cy, w, "chainlink.check.commands_all", HostSafety::restrictCommandsToHost);
+            }
+            if (cy > first) cy += 4;
+        }
         if (!open && lan != null) {
             g.drawString(font, Component.translatable("lanServer.otherPlayers"), x, cy, Ore.MUTED, false);
             cy += 12;
-            // Game mode and port: label on the left, the control on the right.
-            g.drawString(font, Component.translatable("selectWorld.gameMode"), x, cy + 6, Ore.WHITE, false);
-            modeX = x + w - MODE_W;
-            modeY = cy;
-            Ore.box(g, modeX, cy, MODE_W, 20, Ore.BLACK);
-            boolean overMode = Ore.inside(mx, my, modeX, cy, MODE_W, 20);
-            if (modeOpen || overMode) g.renderOutline(modeX, cy, MODE_W, 20, Ore.LIGHT_LOW);
-            g.drawString(font, Ore.fit(font, lan.gameMode.getShortDisplayName().getString(), MODE_W - 24), modeX + 6, cy + 6, Ore.WHITE, false);
-            for (int i = 0; i < 4; i++) { // a small down arrow
-                g.fill(modeX + MODE_W - 14 + i, cy + 8 + i, modeX + MODE_W - 7 - i, cy + 9 + i, Ore.MUTED);
-            }
-            hits.add(new Hit(modeX, cy, MODE_W, 20, () -> modeOpen = true));
+            dropdown(g, mx, my, x, cy, w, Component.translatable("selectWorld.gameMode"),
+                    MODES.stream().map(GameType::getShortDisplayName).toList(), Math.max(0, MODES.indexOf(lan.gameMode)), true,
+                    i -> lan.gameMode = MODES.get(i));
             cy += 24;
-            Ore.checkbox(g, font, x, cy + 4, lan.allowCommands);
-            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 18),
-                    x + 16, cy + 6, Ore.WHITE, false);
-            hits.add(new Hit(x, cy, w, 20, () -> lan.allowCommands = !lan.allowCommands));
+            checkRow(g, x, cy, w, Component.translatable("selectWorld.allowCommands"), lan.allowCommands,
+                    () -> lan.allowCommands = !lan.allowCommands);
             cy += 24;
+            // Right under its checkbox, which also turns it off again.
+            if (lan.allowCommands) cy = warning(g, mx, my, x, cy, w, "chainlink.check.commands_all", null);
             g.drawString(font, Component.translatable("lanServer.port"), x, cy + 6, Ore.WHITE, false);
             int bx = x + w - 90;
             Component error = portError();
@@ -336,20 +381,24 @@ public final class OpenToFriendsScreen extends Screen {
             cy += 8;
         }
 
-        g.drawString(font, Component.translatable("chainlink.open.checks"), x, cy, Ore.MUTED, false);
-        cy += 12;
-        SafetyCheck.State state = server == null ? new SafetyCheck.State(false, false, true) : HostSafety.state(server);
-        // Before opening, Chain Link itself turns the whitelist on, and guests get commands only if allowed above.
-        cy = check(g, mx, my, x, cy, w, !open || state.whitelistOn(),
-                open ? (state.whitelistOn() ? "chainlink.check.whitelist_on" : "chainlink.check.whitelist_off")
-                        : "chainlink.check.whitelist_will", open && !state.whitelistOn() ? HostSafety::turnWhitelistOn : null);
-        cy = check(g, mx, my, x, cy, w, state.accountChecksOn(),
-                state.accountChecksOn() ? "chainlink.check.accounts_on" : "chainlink.check.accounts_off", null);
-        boolean cmdsOk = open ? !state.commandsForEveryone() : lan == null || !lan.allowCommands;
-        Runnable cmdsFix = cmdsOk ? null : open ? HostSafety::restrictCommandsToHost : () -> lan.allowCommands = false;
-        cy = check(g, mx, my, x, cy, w, cmdsOk, cmdsOk ? "chainlink.check.commands_host" : "chainlink.check.commands_all", cmdsFix);
+        if (server != null && rules != null) {
+            g.drawString(font, Component.translatable("chainlink.rules.title"), x, cy, Ore.MUTED, false);
+            cy += 12;
+            dropdown(g, mx, my, x, cy, w, Component.translatable("options.difficulty"),
+                    DIFFICULTIES.stream().map(Difficulty::getDisplayName).toList(), DIFFICULTIES.indexOf(rules.difficulty()),
+                    WorldRules.canChangeDifficulty(server), i -> setRules(server, rules.withDifficulty(DIFFICULTIES.get(i))));
+            cy += 24;
+            checkRow(g, x, cy, w, Component.translatable("chainlink.rules.pvp"), rules.pvp(),
+                    () -> setRules(server, rules.withPvp(!rules.pvp())));
+            cy += 20;
+            checkRow(g, x, cy, w, Component.translatable("gamerule.keepInventory"), rules.keepInventory(),
+                    () -> setRules(server, rules.withKeepInventory(!rules.keepInventory())));
+            cy += 20;
+            checkRow(g, x, cy, w, Component.translatable("chainlink.rules.one_sleeper"), rules.oneSleeper(),
+                    () -> setRules(server, rules.withOneSleeper(!rules.oneSleeper())));
+            cy += 28;
+        }
 
-        cy += 8;
         g.drawString(font, Component.translatable("chainlink.open.without"), x, cy, Ore.MUTED, false);
         cy += 12;
         String addr = ChainLinkClient.LINK.address().map(JoinAddress::serverAddress).orElse("—");
@@ -392,14 +441,25 @@ public final class OpenToFriendsScreen extends Screen {
         return null;
     }
 
-    private int check(GuiGraphics g, int mx, int my, int x, int y, int w, boolean ok, String key, Runnable fix) {
-        Ore.box(g, x, y, w, 20, ok ? Ore.OK_BG : Ore.WARN_BG);
-        Ore.box(g, x + 4, y + 4, 12, 12, ok ? Ore.GREEN : Ore.AMBER);
-        g.drawString(font, ok ? "✔" : "!", x + 7, y + 6, ok ? Ore.WHITE : Ore.BLACK, false);
-        int textW = w - 24 - (fix != null ? 52 : 0);
-        g.drawString(font, Ore.fit(font, Component.translatable(key).getString(), textW), x + 20, y + 6, Ore.WHITE, false);
+    /** Something unsafe, in as many lines as it needs, with a Fix button when Chain Link can fix it. */
+    private int warning(GuiGraphics g, int mx, int my, int x, int y, int w, String key, Runnable fix) {
+        var lines = font.split(Component.translatable(key), w - 26 - (fix != null ? 50 : 0));
+        int h = Math.max(20, lines.size() * 10 + 10);
+        Ore.box(g, x, y, w, h, Ore.WARN_BG);
+        Ore.box(g, x + 4, y + 4, 12, 12, Ore.AMBER);
+        g.drawString(font, "!", x + 9, y + 6, Ore.BLACK, false);
+        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), x + 20, y + 6 + i * 10, Ore.WHITE, false);
         if (fix != null) button(g, mx, my, x + w - 50, y + 2, 46, 16, Component.translatable("chainlink.check.fix"), Ore.Style.LIGHT, true, fix);
-        return y + 24;
+        return y + h + 4;
+    }
+
+    private void setRules(IntegratedServer server, WorldRules next) {
+        if (openToFriends(server)) next.apply(server, rules);
+        rules = next;
+    }
+
+    private static boolean openToFriends(IntegratedServer server) {
+        return server.isPublished() && !closedToFriends();
     }
 
     /** The world was open and has been closed to friends: opening it again only restarts e4mc's tunnel. */
@@ -415,6 +475,7 @@ public final class OpenToFriendsScreen extends Screen {
         IntegratedServer server = minecraft.getSingleplayerServer();
         if (server == null) return;
         List<Long> toInvite = List.copyOf(picked);
+        boolean wasOpen = openToFriends(server);
         if (closedToFriends()) {
             // Closed to friends earlier: the world is still open to LAN, so only e4mc's tunnel has to start again. The
             // whitelist goes on first; the server handles these in order.
@@ -449,6 +510,7 @@ public final class OpenToFriendsScreen extends Screen {
             }
             minecraft.gui.getChat().addMessage(Component.translatable("commands.publish.started", port));
         }
+        if (!wasOpen && rules != null) rules.apply(server, rulesBefore); // once open, they were applied when clicked
         PendingInvites.queue(toInvite);
         if (postToChannel) dev.chainlink.share.ChannelPost.postWhenOpen();
         minecraft.setScreen(null);
@@ -463,8 +525,8 @@ public final class OpenToFriendsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         portFocused = false; // the port box's own hit focuses it again
-        boolean closing = modeOpen;
-        modeOpen = false; // any click closes the dropdown: on a row it also picks that mode
+        boolean closing = menu != null;
+        menu = null; // any click closes the dropdown: on a row it also picks that one
         if (button == 0) {
             // Buttons are added after their row, so check from the end: a row's button wins over the row.
             for (int i = hits.size() - 1; i >= 0; i--) {
@@ -482,7 +544,7 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        modeOpen = false;
+        menu = null;
         if (x >= sideX) sideScroll = Math.max(0, sideScroll - (int) (dy * 12));
         else scroll = Math.max(0, scroll - (int) (dy * 12));
         return true;
@@ -499,8 +561,8 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (modeOpen && key == 256) { // Esc closes the dropdown first
-            modeOpen = false;
+        if (menu != null && key == 256) { // Esc closes the dropdown first
+            menu = null;
             return true;
         }
         if (portFocused && lan != null) {
