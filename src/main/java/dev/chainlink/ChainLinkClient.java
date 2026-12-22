@@ -123,6 +123,7 @@ public final class ChainLinkClient {
             LOG.debug("Channel post check failed (ignored)", t);
         }
         try {
+            updateWorldsButton();
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = mc.getSingleplayerServer() != null && mc.getSingleplayerServer().isPublished();
             if (LINK.current().isOpen() && (!hosting || E4mcBridge.tunnelState() == E4mcBridge.Tunnel.STOPPED)) {
@@ -272,16 +273,27 @@ public final class ChainLinkClient {
 
     // ---- pause menu ----
 
+    /** The Friends button on the title and multiplayer screens, which counts friends' open worlds. */
+    private static Button worldsButton;
+
+    /** Keeps the count right while the screen stays open. */
+    private static void updateWorldsButton() {
+        if (worldsButton == null) return;
+        int worlds = Social.get().openWorlds().size();
+        Component label = worlds > 0 ? Component.translatable("chainlink.button.friends_count", worlds)
+                : Component.translatable("chainlink.button.friends");
+        worldsButton.setMessage(label);
+        worldsButton.setWidth(Math.max(100, Minecraft.getInstance().font.width(label) + 16));
+    }
+
     private static void onScreenInit(ScreenEvent.Init.Post event) {
         try {
             var screen0 = event.getScreen();
             if (screen0 instanceof TitleScreen || screen0 instanceof JoinMultiplayerScreen) {
-                int worlds = Social.get().openWorlds().size();
-                Component label = worlds > 0 ? Component.translatable("chainlink.button.friends_count", worlds)
-                        : Component.translatable("chainlink.button.friends");
-                int bw = Math.max(100, Minecraft.getInstance().font.width(label) + 16);
-                event.addListener(Button.builder(label, b -> Minecraft.getInstance().setScreen(new FriendsScreen(screen0)))
-                        .bounds(6, 6, bw, 20).build());
+                worldsButton = Button.builder(Component.empty(), b -> Minecraft.getInstance().setScreen(new FriendsScreen(screen0)))
+                        .bounds(6, 6, 100, 20).build();
+                updateWorldsButton();
+                event.addListener(worldsButton);
                 return;
             }
         } catch (Throwable t) {
