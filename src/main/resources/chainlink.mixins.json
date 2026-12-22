@@ -5,8 +5,11 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ChatComponentMixin",
+    "ConnectScreenMixin",
     "IntegratedServerMixin",
     "JoinMultiplayerScreenMixin",
+    "NetworkRegistryAccessor",
+    "ServerStatusPacketListenerImplMixin",
     "StoredUserEntryAccessor"
   ],
   "injectors": {
