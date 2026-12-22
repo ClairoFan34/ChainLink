@@ -16,19 +16,36 @@ import java.util.Properties;
  *
  * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
  * @param messageInvites send invites as Discord messages. On by default. Off: Invite only whitelists the friend.
+ * @param worldBackups   how many past versions of each shared world to keep on this computer, 1 to 10. 1 by default.
  */
-public record Settings(boolean discordStatus, boolean messageInvites) {
-    public static final Settings DEFAULTS = new Settings(true, true);
+public record Settings(boolean discordStatus, boolean messageInvites, int worldBackups) {
+    public static final int MIN_BACKUPS = 1;
+    public static final int MAX_BACKUPS = 10;
+    public static final Settings DEFAULTS = new Settings(true, true, MIN_BACKUPS);
 
     static final String STATUS_KEY = "discordStatus";
     static final String INVITES_KEY = "discordMessageInvites";
+    static final String BACKUPS_KEY = "sharedWorldBackups";
+
+    public Settings {
+        worldBackups = Math.max(MIN_BACKUPS, Math.min(MAX_BACKUPS, worldBackups));
+    }
+
+    public Settings(boolean discordStatus, boolean messageInvites) {
+        this(discordStatus, messageInvites, MIN_BACKUPS);
+    }
 
     public Settings withDiscordStatus(boolean on) {
-        return new Settings(on, messageInvites);
+        return new Settings(on, messageInvites, worldBackups);
     }
 
     public Settings withMessageInvites(boolean on) {
-        return new Settings(discordStatus, on);
+        return new Settings(discordStatus, on, worldBackups);
+    }
+
+    /** Values outside 1 to 10 become the nearest allowed one. */
+    public Settings withWorldBackups(int count) {
+        return new Settings(discordStatus, messageInvites, count);
     }
 
     /** Reads the file. Missing file, unreadable file or unknown values fall back to the defaults. */
@@ -41,7 +58,8 @@ public record Settings(boolean discordStatus, boolean messageInvites) {
             return DEFAULTS;
         }
         return new Settings(bool(p.getProperty(STATUS_KEY), DEFAULTS.discordStatus),
-                bool(p.getProperty(INVITES_KEY), DEFAULTS.messageInvites));
+                bool(p.getProperty(INVITES_KEY), DEFAULTS.messageInvites),
+                whole(p.getProperty(BACKUPS_KEY), DEFAULTS.worldBackups));
     }
 
     /** Writes the file through a temporary copy, so a crash mid-write can't leave it half written. */
@@ -50,6 +68,7 @@ public record Settings(boolean discordStatus, boolean messageInvites) {
         Properties p = new Properties();
         p.setProperty(STATUS_KEY, Boolean.toString(discordStatus));
         p.setProperty(INVITES_KEY, Boolean.toString(messageInvites));
+        p.setProperty(BACKUPS_KEY, Integer.toString(worldBackups));
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
             p.store(out, "Chain Link settings. Change them in game: Chain Link menu > Settings.");
@@ -58,6 +77,14 @@ public record Settings(boolean discordStatus, boolean messageInvites) {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static int whole(String raw, int fallback) {
+        try {
+            return raw == null ? fallback : Integer.parseInt(raw.strip());
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 
