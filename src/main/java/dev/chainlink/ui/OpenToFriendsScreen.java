@@ -35,6 +35,8 @@ import java.util.Set;
  */
 public final class OpenToFriendsScreen extends Screen {
     private static final int ROW = 24;
+    /** Space between a section's box and what's in it, and the width of the settings inside theirs. */
+    private static final int BOX_PAD = 5, SIDE_W = 174;
     private final Screen parent;
     private final Set<Long> picked = new LinkedHashSet<>();
     /** "Also post the link to the Discord channel": off every time, the host ticks it when they want it. */
@@ -50,6 +52,10 @@ public final class OpenToFriendsScreen extends Screen {
     /** The right-hand panel (LAN settings, safety checks, join link) scrolls on its own. */
     private int sideScroll, sideX = Integer.MAX_VALUE;
     private boolean portFocused;
+    /** The Game Mode dropdown: whether its list is open, and where its box was last drawn. */
+    private boolean modeOpen;
+    private int modeX, modeY;
+    private static final int MODE_W = 90, MODE_ROW = 16;
 
     /** What the world is opened with. An empty port means any free port, like vanilla. */
     private static final class LanSettings {
@@ -63,7 +69,7 @@ public final class OpenToFriendsScreen extends Screen {
     }
 
     private static final int MIN_PORT = 1024, MAX_PORT = 65535;
-    private static final GameType[] MODES = {GameType.SURVIVAL, GameType.SPECTATOR, GameType.CREATIVE, GameType.ADVENTURE};
+    private static final GameType[] MODES = {GameType.SURVIVAL, GameType.CREATIVE, GameType.ADVENTURE, GameType.SPECTATOR};
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
 
@@ -79,6 +85,7 @@ public final class OpenToFriendsScreen extends Screen {
     protected void init() {
         initSearch();
         super.init();
+        modeOpen = false; // also runs when the window is resized
         if (rememberedPicks) return;
         rememberedPicks = true;
         IntegratedServer server = minecraft.getSingleplayerServer();
@@ -133,6 +140,8 @@ public final class OpenToFriendsScreen extends Screen {
     public void render(GuiGraphics g, int mx, int my, float pt) {
         hits.clear();
         super.render(g, mx, my, pt);
+        int mouseX = mx, mouseY = my;
+        if (modeOpen) mx = my = -1; // nothing under the open dropdown lights up
         ChainLinkNav.draw(g, font, width, mx, my, ChainLinkNav.Tab.WORLD, parent,
                 (hx, hy, hw, hh, action) -> hits.add(new Hit(hx, hy, hw, hh, action)), this::onClose);
         int top = ChainLinkNav.HEIGHT + 8;
@@ -144,9 +153,16 @@ public final class OpenToFriendsScreen extends Screen {
         g.fill(x + 1, y + 1, x + w - 1, y + 22, Ore.BLACK);
         g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.heading", world).getString(), w - 16), x + 8, y + 8, Ore.WHITE, false);
 
-        int leftW = w - 190, colY = y + 30, listH = h - 30 - 36;
-        drawPicker(g, mx, my, x + 8, colY, leftW - 8, listH);
-        drawSide(g, mx, my, x + leftW + 8, colY, 174, listH, server);
+        // Two separate boxes in different shades: who can join (darker) and the scrolling settings (lighter).
+        int boxY = y + 26, boxH = h - 26 - 38;
+        int sideBoxW = SIDE_W + BOX_PAD + 8; // the scrollbar sits in the wider right margin
+        int sideBoxX = x + w - 6 - sideBoxW;
+        int pickBoxX = x + 6, pickBoxW = sideBoxX - 5 - pickBoxX;
+        Ore.box(g, pickBoxX, boxY, pickBoxW, boxH, Ore.SECTION_DARK);
+        Ore.box(g, sideBoxX, boxY, sideBoxW, boxH, Ore.SECTION_LIGHT);
+        int colY = boxY + BOX_PAD, listH = boxH - 2 * BOX_PAD;
+        drawPicker(g, mx, my, pickBoxX + BOX_PAD, colY, pickBoxW - 2 * BOX_PAD, listH);
+        drawSide(g, mx, my, sideBoxX + BOX_PAD, colY, SIDE_W, listH, server);
 
         // Footer
         int fy = y + h - 30;
@@ -159,11 +175,32 @@ public final class OpenToFriendsScreen extends Screen {
         button(g, mx, my, x + w - gw - 8, fy, gw, 22, go, Ore.Style.GREEN, server != null && (!open || !picked.isEmpty() || postToChannel), this::go);
         // No Cancel: the x in the top bar and Esc both close this screen.
         if (!status.getString().isEmpty()) g.drawString(font, Ore.fit(font, status.getString(), w - gw - 28), x + 10, fy + 7, Ore.MUTED, false);
+        if (modeOpen) drawModeList(g, mouseX, mouseY); // last, so it's on top of everything
+    }
+
+    /** The open Game Mode list, under its box (moved up if the window is too short). Only its rows can be clicked. */
+    private void drawModeList(GuiGraphics g, int mx, int my) {
+        hits.clear();
+        int h = MODES.length * MODE_ROW + 2;
+        int y = Math.min(modeY + 19, height - h);
+        Ore.box(g, modeX, y, MODE_W, h, Ore.PICK);
+        g.renderOutline(modeX, y, MODE_W, h, Ore.LIGHT_LOW);
+        int cy = y + 1;
+        for (GameType mode : MODES) {
+            boolean over = Ore.inside(mx, my, modeX, cy, MODE_W, MODE_ROW);
+            if (mode == lan.gameMode) g.fill(modeX + 1, cy, modeX + MODE_W - 1, cy + MODE_ROW, Ore.GREEN);
+            else if (over) g.fill(modeX + 1, cy, modeX + MODE_W - 1, cy + MODE_ROW, Ore.DARK);
+            g.drawString(font, mode.getShortDisplayName(), modeX + 6, cy + 4, Ore.WHITE, false);
+            hits.add(new Hit(modeX, cy, MODE_W, MODE_ROW, () -> lan.gameMode = mode));
+            cy += MODE_ROW;
+        }
     }
 
     private void drawPicker(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
-        g.drawString(font, Component.translatable("chainlink.open.who"), x, y, Ore.MUTED, false);
+        Component who = Component.translatable("chainlink.open.who");
+        g.drawString(font, who, x, y, Ore.MUTED, false);
         String count = picked.size() + " selected";
+        if (font.width(who) + 6 + font.width(count) > w) count = String.valueOf(picked.size()); // small windows
         g.drawString(font, count, x + w - font.width(count), y, Ore.MUTED, false);
         // For anyone who isn't a Discord friend, or when Discord isn't connected.
         button(g, mx, my, x, y + h - 18, w, 18, Component.translatable("chainlink.open.by_name"), Ore.Style.DARK,
@@ -230,7 +267,7 @@ public final class OpenToFriendsScreen extends Screen {
      * post. It scrolls when it doesn't fit.
      */
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y, int w, int h, IntegratedServer server) {
-        sideX = x;
+        sideX = x - BOX_PAD;
         int first = hits.size();
         int maxScroll = Math.max(0, sideContentH - h);
         sideScroll = Math.max(0, Math.min(sideScroll, maxScroll));
@@ -261,21 +298,22 @@ public final class OpenToFriendsScreen extends Screen {
         if (!open && lan != null) {
             g.drawString(font, Component.translatable("lanServer.otherPlayers"), x, cy, Ore.MUTED, false);
             cy += 12;
-            // Ore UI-style rows: label on the left, the control on the right.
+            // Game mode and port: label on the left, the control on the right.
             g.drawString(font, Component.translatable("selectWorld.gameMode"), x, cy + 6, Ore.WHITE, false);
-            int sx = x + w - 90;
-            Ore.box(g, sx, cy, 90, 20, Ore.BLACK);
-            boolean overLeft = Ore.inside(mx, my, sx, cy, 18, 20), overRight = Ore.inside(mx, my, sx + 72, cy, 18, 20);
-            g.drawString(font, "<", sx + 6, cy + 6, overLeft ? Ore.WHITE : Ore.MUTED, false);
-            g.drawString(font, ">", sx + 90 - 6 - font.width(">"), cy + 6, overRight ? Ore.WHITE : Ore.MUTED, false);
-            Component modeName = lan.gameMode.getShortDisplayName();
-            g.drawString(font, modeName, sx + 45 - font.width(modeName) / 2, cy + 6, Ore.WHITE, false);
-            hits.add(new Hit(sx, cy, 45, 20, () -> cycleGameMode(-1)));
-            hits.add(new Hit(sx + 45, cy, 45, 20, () -> cycleGameMode(1)));
+            modeX = x + w - MODE_W;
+            modeY = cy;
+            Ore.box(g, modeX, cy, MODE_W, 20, Ore.BLACK);
+            boolean overMode = Ore.inside(mx, my, modeX, cy, MODE_W, 20);
+            if (modeOpen || overMode) g.renderOutline(modeX, cy, MODE_W, 20, Ore.LIGHT_LOW);
+            g.drawString(font, Ore.fit(font, lan.gameMode.getShortDisplayName().getString(), MODE_W - 24), modeX + 6, cy + 6, Ore.WHITE, false);
+            for (int i = 0; i < 4; i++) { // a small down arrow
+                g.fill(modeX + MODE_W - 14 + i, cy + 8 + i, modeX + MODE_W - 7 - i, cy + 9 + i, Ore.MUTED);
+            }
+            hits.add(new Hit(modeX, cy, MODE_W, 20, () -> modeOpen = true));
             cy += 24;
-            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 36),
-                    x, cy + 6, Ore.WHITE, false);
-            Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 3, lan.allowCommands);
+            Ore.checkbox(g, font, x, cy + 4, lan.allowCommands);
+            g.drawString(font, Ore.fit(font, Component.translatable("selectWorld.allowCommands").getString(), w - 18),
+                    x + 16, cy + 6, Ore.WHITE, false);
             hits.add(new Hit(x, cy, w, 20, () -> lan.allowCommands = !lan.allowCommands));
             cy += 24;
             g.drawString(font, Component.translatable("lanServer.port"), x, cy + 6, Ore.WHITE, false);
@@ -331,9 +369,9 @@ public final class OpenToFriendsScreen extends Screen {
         if (dev.chainlink.share.ChannelPost.supported()) {
             var hook = dev.chainlink.share.ChannelPost.webhook();
             if (hook.isPresent()) {
-                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - Ore.TOGGLE_W - 6),
-                        x, cy + 4, Ore.WHITE, false);
-                Ore.toggle(g, x + w - Ore.TOGGLE_W, cy + 1, postToChannel);
+                Ore.checkbox(g, font, x, cy + 2, postToChannel);
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18),
+                        x + 16, cy + 4, Ore.WHITE, false);
                 hits.add(new Hit(x, cy, w, 16, () -> postToChannel = !postToChannel));
             } else {
                 button(g, mx, my, x, cy, w, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
@@ -342,11 +380,6 @@ public final class OpenToFriendsScreen extends Screen {
             cy += 20;
         }
         return cy;
-    }
-
-    private void cycleGameMode(int step) {
-        int i = Math.max(0, java.util.Arrays.asList(MODES).indexOf(lan.gameMode));
-        lan.gameMode = MODES[(i + step + MODES.length) % MODES.length];
     }
 
     /** Null when the typed port is fine (or empty: any free port). Same range and check as vanilla. */
@@ -433,6 +466,8 @@ public final class OpenToFriendsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         portFocused = false; // the port box's own hit focuses it again
+        boolean closing = modeOpen;
+        modeOpen = false; // any click closes the dropdown: on a row it also picks that mode
         if (button == 0) {
             // Buttons are added after their row, so check from the end: a row's button wins over the row.
             for (int i = hits.size() - 1; i >= 0; i--) {
@@ -445,11 +480,12 @@ public final class OpenToFriendsScreen extends Screen {
                 }
             }
         }
-        return super.mouseClicked(mx, my, button);
+        return closing || super.mouseClicked(mx, my, button);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        modeOpen = false;
         if (x >= sideX) sideScroll = Math.max(0, sideScroll - (int) (dy * 12));
         else scroll = Math.max(0, scroll - (int) (dy * 12));
         return true;
@@ -466,6 +502,10 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (modeOpen && key == 256) { // Esc closes the dropdown first
+            modeOpen = false;
+            return true;
+        }
         if (portFocused && lan != null) {
             if (key == 259 && !lan.port.isEmpty()) lan.port = lan.port.substring(0, lan.port.length() - 1); // Backspace
             if (key == 256 || key == 257 || key == 335 || key == 258) portFocused = false; // Esc, Enter, Tab: done typing

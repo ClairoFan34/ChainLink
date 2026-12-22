@@ -16,7 +16,7 @@ import java.util.function.UnaryOperator;
  * shows when a friend opens a world you can join. Changes apply at once and are saved to {@code config/chainlink.properties}.
  */
 public final class SettingsScreen extends Screen {
-    private static final int ROW_PAD = 8, SWITCH_W = Ore.TOGGLE_W;
+    private static final int ROW_PAD = 8, SWITCH_W = Ore.CHECK;
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
 
@@ -45,7 +45,7 @@ public final class SettingsScreen extends Screen {
         super.render(g, mx, my, pt);
     }
 
-    /** One setting: name, explanation, and an On/Off switch on the right. Returns the y below it. */
+    /** One setting: name, explanation, and a checkbox on the right. Returns the y below it. */
     private int row(GuiGraphics g, int mx, int my, int x, int y, int w, String key, boolean on, UnaryOperator<Settings> flip) {
         int textW = w - SWITCH_W - ROW_PAD * 3;
         var lines = font.split(Component.translatable(key + ".body"), textW);
@@ -58,7 +58,7 @@ public final class SettingsScreen extends Screen {
             ty += 10;
         }
         int sx = x + w - SWITCH_W - ROW_PAD, sy = y + ROW_PAD;
-        Ore.toggle(g, sx, sy + 2, on);
+        Ore.checkbox(g, font, sx, sy + 2, on);
         // The whole row toggles, so it's an easy target.
         hits.add(new Hit(x, y, w, h, () -> {
             ChainLinkSettings.set(flip.apply(ChainLinkSettings.get()));

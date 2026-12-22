@@ -14,6 +14,8 @@ public final class Ore {
     public static final int PANEL_EDGE = 0xFF5A5B5C;
     public static final int ROW_LINE = 0xFF262728;
     public static final int PICK = 0xFF2A2B2C;
+    /** Backgrounds for two sections side by side on a panel, so each reads as its own box. */
+    public static final int SECTION_DARK = 0xFF222324, SECTION_LIGHT = 0xFF404143;
     public static final int MUTED = 0xFFB1B2B5;
     public static final int WHITE = 0xFFFFFFFF;
     public static final int GREEN = 0xFF3F8A2B, GREEN_HI = 0xFF4A9A34, GREEN_TOP = 0xFF6FB455, GREEN_LOW = 0xFF1F4D14;
@@ -86,25 +88,12 @@ public final class Ore {
         g.fill(x + 1, y + 1, x + w - 1, y + 2, PANEL_EDGE);
     }
 
-    public static final int TOGGLE_W = 30, TOGGLE_H = 14;
+    public static final int CHECK = 12;
 
-    /**
-     * An Ore UI on/off switch, used for every on/off setting: a green pill with the knob on the right and an "I" mark
-     * when on, a dark pill with the knob on the left and an "O" mark when off. The caller makes it (or its row) clickable.
-     */
-    public static void toggle(GuiGraphics g, int x, int y, boolean on) {
-        box(g, x, y, TOGGLE_W, TOGGLE_H, on ? GREEN : DARK_LOW);
-        if (on) {
-            g.fill(x + 6, y + 4, x + 7, y + TOGGLE_H - 4, WHITE);
-        } else {
-            int ox = x + TOGGLE_W - 10, oy = y + 4;
-            g.fill(ox, oy, ox + 5, oy + 1, MUTED);
-            g.fill(ox, oy + 5, ox + 5, oy + 6, MUTED);
-            g.fill(ox, oy, ox + 1, oy + 6, MUTED);
-            g.fill(ox + 4, oy, ox + 5, oy + 6, MUTED);
-        }
-        int kx = on ? x + TOGGLE_W - TOGGLE_H : x;
-        box(g, kx, y - 1, TOGGLE_H, TOGGLE_H + 2, LIGHT);
+    /** A checkbox for an on/off setting: green with a check mark when on, empty when off. The caller makes it clickable. */
+    public static void checkbox(GuiGraphics g, Font font, int x, int y, boolean on) {
+        box(g, x, y, CHECK, CHECK, on ? GREEN : BLACK);
+        if (on) g.drawString(font, "✔", x + 3, y + 2, WHITE, false);
     }
 
     public static void box(GuiGraphics g, int x, int y, int w, int h, int fill) {
