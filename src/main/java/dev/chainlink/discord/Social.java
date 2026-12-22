@@ -610,20 +610,21 @@ public final class Social {
     /**
      * What happened after whitelisting a friend. NOTIFIED: their game is running Chain Link, so it shows the pop-up.
      * NOT_PLAYING: they use Chain Link but aren't in Minecraft; they get the pop-up if they start it while the world
-     * is open. NO_CHAINLINK: never seen with Chain Link, so they need the link. STATUS_OFF: the player's Discord
+     * is open. NO_CHAINLINK: never seen with Chain Link, so they need the link. LOOKS_OFFLINE: offline, or online but set to
+     * Invisible, which Discord doesn't let us tell apart. STATUS_OFF: the player's Discord
      * status is off in settings, so no friend's game can see the world and they need the link too.
      */
     public enum InviteResult {
-        NOTIFIED, NOT_PLAYING, NO_CHAINLINK, STATUS_OFF, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED;
+        NOTIFIED, NOT_PLAYING, NO_CHAINLINK, LOOKS_OFFLINE, STATUS_OFF, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED;
 
         /** Whether the friend is on the whitelist now. */
         public boolean allowed() {
             return this == NOTIFIED || needsLink();
         }
 
-        /** Whitelisted, but no pop-up right now: the host should send them the join link. */
+        /** Whitelisted, but maybe no pop-up right now: the host should send them the join link. */
         public boolean needsLink() {
-            return this == NOT_PLAYING || this == NO_CHAINLINK || this == STATUS_OFF;
+            return this == NOT_PLAYING || this == NO_CHAINLINK || this == LOOKS_OFFLINE || this == STATUS_OFF;
         }
     }
 
@@ -655,6 +656,7 @@ public final class Social {
         if (!ChainLinkSettings.discordStatus()) return InviteResult.STATUS_OFF;
         Optional<FriendView.Friend> f = friend(discordId);
         if (f.isPresent() && f.get().hasChainLink()) return InviteResult.NOTIFIED;
+        if (f.isPresent() && !f.get().online()) return InviteResult.LOOKS_OFFLINE;
         boolean uses = seenWithChainLink.contains(discordId) || f.isPresent() && f.get().link() == FriendView.Link.FRIEND;
         return uses ? InviteResult.NOT_PLAYING : InviteResult.NO_CHAINLINK;
     }

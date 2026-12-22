@@ -7,10 +7,12 @@ import dev.chainlink.core.safety.WorldAllowList;
 import dev.chainlink.core.social.FriendView;
 import dev.chainlink.discord.Social;
 import dev.chainlink.e4mc.E4mcBridge;
+import dev.chainlink.host.AllowListScreen;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.host.WorldAllowLists;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
@@ -39,6 +41,8 @@ public final class OpenToFriendsScreen extends Screen {
     private boolean postToChannel;
     private final List<Hit> hits = new ArrayList<>();
     private int scroll;
+    private EditBox search;
+    private static final int SEARCH_H = 16, HEADING = 14;
     private Component status = Component.empty();
 
     /** Vanilla's Open to LAN settings (game mode, commands, port). Made when the screen first opens. */
@@ -73,6 +77,7 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     protected void init() {
+        initSearch();
         super.init();
         if (rememberedPicks) return;
         rememberedPicks = true;
@@ -94,9 +99,28 @@ public final class OpenToFriendsScreen extends Screen {
         }
     }
 
+    private void initSearch() {
+        String typed = search == null ? "" : search.getValue();
+        search = new EditBox(font, 0, 0, 100, SEARCH_H, Component.translatable("chainlink.friends.search")); // placed when drawn
+        search.setHint(Component.translatable("chainlink.friends.search"));
+        search.setValue(typed);
+        search.setResponder(s -> scroll = 0);
+        addWidget(search); // drawn by drawPicker, on top of the panel
+    }
+
+    /**
+     * Every Discord friend, whether or not they look online: someone set to Invisible looks offline and shows no
+     * Chain Link, but can still join once they're allowed. Friends seen with Chain Link come first.
+     */
     private List<FriendView.Friend> candidates() {
+        List<FriendView.Friend> out = inOrder(Social.get().friends(), "");
+        out.addAll(inOrder(Social.get().otherFriends(), ""));
+        return out;
+    }
+
+    private static List<FriendView.Friend> inOrder(List<FriendView.Friend> friends, String search) {
         List<FriendView.Friend> out = new ArrayList<>();
-        for (FriendView.Group g : FriendView.group(Social.get().friends(), "")) out.addAll(g.friends());
+        for (FriendView.Group g : FriendView.group(friends, search)) out.addAll(g.friends());
         return out;
     }
 
@@ -141,7 +165,11 @@ public final class OpenToFriendsScreen extends Screen {
         g.drawString(font, Component.translatable("chainlink.open.who"), x, y, Ore.MUTED, false);
         String count = picked.size() + " selected";
         g.drawString(font, count, x + w - font.width(count), y, Ore.MUTED, false);
-        int top = y + 12, bottom = y + h;
+        // For anyone who isn't a Discord friend, or when Discord isn't connected.
+        button(g, mx, my, x, y + h - 18, w, 18, Component.translatable("chainlink.open.by_name"), Ore.Style.DARK,
+                minecraft.getSingleplayerServer() != null, () -> minecraft.setScreen(new AllowListScreen(this)));
+        int top = y + 12, bottom = y + h - 22;
+        search.visible = Social.get().ready();
         if (!Social.get().ready()) {
             for (var seq : font.split(Component.translatable("chainlink.open.no_discord"), w)) {
                 g.drawString(font, seq, x, top + 4, Ore.MUTED, false);
@@ -149,11 +177,29 @@ public final class OpenToFriendsScreen extends Screen {
             }
             return;
         }
-        List<FriendView.Friend> list = candidates();
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, list.size() * ROW - (bottom - top))));
+        if (portFocused && search.isFocused()) setFocused(null); // one text cursor at a time
+        search.setX(x);
+        search.setY(top);
+        search.setWidth(w);
+        search.render(g, mx, my, 0);
+        top += SEARCH_H + 4;
+        List<FriendView.Friend> list = inOrder(Social.get().friends(), search.getValue());
+        int withChainLink = list.size();
+        list.addAll(inOrder(Social.get().otherFriends(), search.getValue()));
+        boolean heading = list.size() > withChainLink;
+        int contentH = list.size() * ROW + (heading ? HEADING : 0);
+        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentH - (bottom - top))));
+        if (list.isEmpty()) {
+            g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.no_match").getString(), w), x, top + 4, Ore.MUTED, false);
+        }
         g.enableScissor(x, top, x + w, bottom);
         int cy = top - scroll;
-        for (FriendView.Friend f : list) {
+        for (int i = 0; i < list.size(); i++) {
+            FriendView.Friend f = list.get(i);
+            if (heading && i == withChainLink) {
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.other_friends").getString(), w), x, cy + 3, Ore.MUTED, false);
+                cy += HEADING;
+            }
             if (cy + ROW > top && cy < bottom) {
                 boolean on = picked.contains(f.discordId());
                 boolean offline = f.section() == FriendView.Section.OFFLINE;

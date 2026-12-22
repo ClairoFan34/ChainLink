@@ -14,6 +14,8 @@ public final class NamePromptScreen extends Screen {
     private final String friendName;
     /** Runs after a valid name is saved, e.g. to let the friend in as the host asked. May be null. */
     private final Runnable afterSave;
+    /** Offline or set to Invisible: they may well have Chain Link, so the text doesn't say they don't. */
+    private final boolean looksOffline;
     private EditBox box;
     private Component error = Component.empty();
 
@@ -27,6 +29,7 @@ public final class NamePromptScreen extends Screen {
         this.discordId = discordId;
         this.friendName = friendName;
         this.afterSave = afterSave;
+        this.looksOffline = Social.get().friend(discordId).map(f -> !f.online() && !f.hasChainLink()).orElse(false);
     }
 
     @Override
@@ -64,7 +67,7 @@ public final class NamePromptScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, height / 2 - 52, 0xFFFFFF);
-        g.drawCenteredString(font, Component.translatable("chainlink.name.why", friendName), width / 2, height / 2 - 36, 0xAAAAAA);
+        g.drawCenteredString(font, Component.translatable(looksOffline ? "chainlink.name.why_offline" : "chainlink.name.why", friendName), width / 2, height / 2 - 36, 0xAAAAAA);
         g.drawCenteredString(font, error, width / 2, height / 2 + 44, 0xFF5555);
     }
 

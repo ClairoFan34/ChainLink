@@ -35,6 +35,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 ### Discord friends
 - **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons.
 - **Chain Link friends** stay on your list even when they're offline.
+- **Offline or Invisible friends** can be allowed too: Open to friends lists every Discord friend, and **Add by Minecraft name** works for anyone. An Invisible friend needs the join link to get in, because Join doesn't work while they're Invisible.
 - **"Friend is hosting" pop-ups** with a Join button (press **J** in game) when a friend opens a world you're allowed to join. No Discord messages are sent. Both of you need Chain Link, signed in to Discord with Minecraft running; send anyone else the join link.
 - **Friends' worlds** section in the Multiplayer menu showing open worlds you're allowed to join.
 - Sign in with Discord once. Your sign-in is kept in your system's password store (Credential Manager on Windows, Keychain on macOS), and you can sign out at any time.
