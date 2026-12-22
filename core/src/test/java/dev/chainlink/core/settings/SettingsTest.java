@@ -28,7 +28,7 @@ class SettingsTest {
     @Test
     void savesAndLoadsBack() throws Exception {
         Path f = dir.resolve("config").resolve("chainlink.properties");
-        Settings s = new Settings(false, true, true);
+        Settings s = new Settings(false, true, true, 1);
         s.save(f);
         assertEquals(s, Settings.load(f));
         assertFalse(Files.exists(f.resolveSibling("chainlink.properties.tmp")));
@@ -40,7 +40,7 @@ class SettingsTest {
     void badValuesFallBackPerKey() throws Exception {
         Path f = dir.resolve("chainlink.properties");
         Files.writeString(f, "discordStatus = FALSE\nhostingPopups=maybe\n");
-        assertEquals(new Settings(false, true, false), Settings.load(f));
+        assertEquals(new Settings(false, true, false, 1), Settings.load(f));
     }
 
     @Test
@@ -52,8 +52,22 @@ class SettingsTest {
 
     @Test
     void withersChangeOneValue() {
-        assertEquals(new Settings(false, true, false), Settings.DEFAULTS.withDiscordStatus(false));
-        assertEquals(new Settings(true, false, false), Settings.DEFAULTS.withHostingPopups(false));
-        assertEquals(new Settings(true, true, true), Settings.DEFAULTS.withDiscordInvites(true));
+        assertEquals(new Settings(false, true, false, 1), Settings.DEFAULTS.withDiscordStatus(false));
+        assertEquals(new Settings(true, false, false, 1), Settings.DEFAULTS.withHostingPopups(false));
+        assertEquals(new Settings(true, true, true, 1), Settings.DEFAULTS.withDiscordInvites(true));
+    }
+
+    @Test
+    void oneWorldBackupByDefaultAndOneToTenAllowed() throws Exception {
+        assertEquals(1, Settings.DEFAULTS.worldBackups());
+        assertEquals(1, Settings.DEFAULTS.withWorldBackups(0).worldBackups());
+        assertEquals(10, Settings.DEFAULTS.withWorldBackups(99).worldBackups());
+        Path f = dir.resolve("chainlink.properties");
+        Settings five = Settings.DEFAULTS.withWorldBackups(5);
+        five.save(f);
+        assertEquals(five, Settings.load(f));
+        assertEquals(5, five.withDiscordStatus(false).withHostingPopups(false).worldBackups());
+        Files.writeString(f, "sharedWorldBackups=lots\n");
+        assertEquals(1, Settings.load(f).worldBackups());
     }
 }
