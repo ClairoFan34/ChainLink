@@ -348,7 +348,6 @@ public final class FriendsScreen extends Screen {
                 if (f.where().orElse(null) == Presence.Where.HOSTING) {
                     int n = Social.get().players(f.discordId());
                     if (n > 0) text += " · " + n + (n == 1 ? " player" : " players");
-                    if (f.canJoin()) text += " · you can join";
                 }
                 yield text + mc;
             }
