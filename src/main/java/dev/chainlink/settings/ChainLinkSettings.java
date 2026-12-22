@@ -40,6 +40,11 @@ public final class ChainLinkSettings {
         return get().hostingPopups();
     }
 
+    /** Let the player invite people to their world from the Discord app. */
+    public static boolean discordInvites() {
+        return get().discordInvites();
+    }
+
     public static synchronized void set(Settings next) {
         current = next;
         try {

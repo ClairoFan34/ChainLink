@@ -16,19 +16,26 @@ import java.util.Properties;
  *
  * @param discordStatus show Chain Link (and an open world) in the player's Discord status. On by default.
  * @param hostingPopups show a pop-up in game when a friend opens a world this player can join. On by default.
+ * @param discordInvites let the player send invites to their world from the Discord app. Off by default; the hosting
+ *                       pop-ups don't need it.
  */
-public record Settings(boolean discordStatus, boolean hostingPopups) {
-    public static final Settings DEFAULTS = new Settings(true, true);
+public record Settings(boolean discordStatus, boolean hostingPopups, boolean discordInvites) {
+    public static final Settings DEFAULTS = new Settings(true, true, false);
 
     static final String STATUS_KEY = "discordStatus";
     static final String POPUPS_KEY = "hostingPopups";
+    static final String INVITES_KEY = "discordInvites";
 
     public Settings withDiscordStatus(boolean on) {
-        return new Settings(on, hostingPopups);
+        return new Settings(on, hostingPopups, discordInvites);
     }
 
     public Settings withHostingPopups(boolean on) {
-        return new Settings(discordStatus, on);
+        return new Settings(discordStatus, on, discordInvites);
+    }
+
+    public Settings withDiscordInvites(boolean on) {
+        return new Settings(discordStatus, hostingPopups, on);
     }
 
     /** Reads the file. Missing file, unreadable file or unknown values fall back to the defaults. */
@@ -41,7 +48,8 @@ public record Settings(boolean discordStatus, boolean hostingPopups) {
             return DEFAULTS;
         }
         return new Settings(bool(p.getProperty(STATUS_KEY), DEFAULTS.discordStatus),
-                bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups));
+                bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups),
+                bool(p.getProperty(INVITES_KEY), DEFAULTS.discordInvites));
     }
 
     /** Writes the file through a temporary copy, so a crash mid-write can't leave it half written. */
@@ -50,6 +58,7 @@ public record Settings(boolean discordStatus, boolean hostingPopups) {
         Properties p = new Properties();
         p.setProperty(STATUS_KEY, Boolean.toString(discordStatus));
         p.setProperty(POPUPS_KEY, Boolean.toString(hostingPopups));
+        p.setProperty(INVITES_KEY, Boolean.toString(discordInvites));
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
             p.store(out, "Chain Link settings. Change them in game: Chain Link menu > Settings.");

@@ -42,6 +42,8 @@ public final class SettingsScreen extends Screen {
         y = row(g, mx, my, x, y, w, "chainlink.settings.status", s.discordStatus(), old -> old.withDiscordStatus(!old.discordStatus()));
         y = row(g, mx, my, x, y + 6, w, "chainlink.settings.popups", s.hostingPopups(),
                 old -> old.withHostingPopups(!old.hostingPopups()));
+        y = row(g, mx, my, x, y + 6, w, "chainlink.settings.discord_invites", s.discordInvites(),
+                old -> old.withDiscordInvites(!old.discordInvites()));
         super.render(g, mx, my, pt);
     }
 
