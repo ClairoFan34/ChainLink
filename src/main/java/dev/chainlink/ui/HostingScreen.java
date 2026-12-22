@@ -232,15 +232,19 @@ public final class HostingScreen extends Screen {
 
     private void confirmClose() {
         minecraft.setScreen(new ConfirmScreen(yes -> {
-            if (yes) {
+            if (!yes) {
+                minecraft.setScreen(this);
+                return;
+            }
+            UpdatingCopiesScreen.beforeLeaving(this, () -> {
                 boolean sent = E4mcBridge.stopTunnel();
                 if (sent) {
                     HostSafety.disconnectGuests();
                     ChainLinkClient.LINK.close();
                 }
                 status = Component.translatable(sent ? "chainlink.host.closed" : "chainlink.host.close_failed");
-            }
-            minecraft.setScreen(this);
+                minecraft.setScreen(this);
+            });
         }, Component.translatable("chainlink.host.close_confirm.title"),
                 Component.translatable("chainlink.host.close_confirm.body")));
     }

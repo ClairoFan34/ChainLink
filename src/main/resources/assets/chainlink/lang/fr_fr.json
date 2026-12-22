@@ -221,7 +221,7 @@
   "chainlink.join.status_off": "Pour rejoindre, votre statut Discord doit être actif. Activez-le dans les Paramètres de Chain Link, ou demandez le lien.",
   "chainlink.shared.button": "Monde partagé",
   "chainlink.shared.title": "Monde partagé",
-  "chainlink.shared.about": "Les amis choisis gardent une copie de ce monde sur leur ordinateur. Elle se met à jour toutes les 10 minutes pendant qu'ils jouent.",
+  "chainlink.shared.about": "Les amis choisis gardent une copie de ce monde sur leur ordinateur. Elle se met à jour quand tu quittes le monde.",
   "chainlink.shared.trust": "Ne choisis que des amis de confiance. Ils reçoivent le monde entier, avec les inventaires de tous, et le gardent si tu désactives ceci.",
   "chainlink.shared.nobody": "Autorise d'abord tes amis à rejoindre, puis choisis-les ici.",
   "chainlink.shared.state.none": "Pas de copie",
@@ -256,5 +256,12 @@
   "chainlink.copies.declined": "D'accord, aucune copie ne sera gardée.",
   "chainlink.copies.not_asked": "Aucun monde à copier pour le moment.",
   "chainlink.copies.done": "Ta copie de %s est à jour.",
-  "chainlink.copies.failed": "Impossible de copier le monde partagé. Vérifie l'espace disque, puis reviens pour réessayer."
+  "chainlink.copies.failed": "Impossible de copier le monde partagé. Vérifie l'espace disque, puis reviens pour réessayer.",
+  "chainlink.leaving.title": "Mise à jour des copies de tes amis",
+  "chainlink.leaving.about": "Tu quitteras le monde une fois terminé. Sinon, tes amis recevront le reste à votre prochaine partie ensemble.",
+  "chainlink.leaving.saving": "Sauvegarde du monde…",
+  "chainlink.leaving.failed": "Impossible de copier le monde. Vérifie l'espace disque libre. Tu peux quand même quitter, ton monde sera sauvegardé comme d'habitude.",
+  "chainlink.leaving.now": "Quitter maintenant",
+  "chainlink.leaving.stay": "Continuer à jouer",
+  "chainlink.leaving.friend": "[Chain Link] L'hôte s'en va. Reste un instant pendant la mise à jour de ta copie du monde."
 }

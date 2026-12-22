@@ -10,6 +10,7 @@
     "ServerStatusPacketListenerImplMixin",
     "IntegratedServerMixin",
     "JoinMultiplayerScreenMixin",
+    "PauseScreenMixin",
     "PlayerTabOverlayMixin",
     "StoredUserEntryAccessor"
   ],

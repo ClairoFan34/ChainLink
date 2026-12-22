@@ -46,7 +46,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ### Shared worlds
 - Under **Your world > Shared world**, pick allowed friends to keep a copy of the world on their computer. Each friend is asked first and sees the size.
-- While a picked friend plays, the world is copied every 10 minutes, and only changed files are sent. Your own computer also keeps a copy when the world closes.
+- Friends' copies update when you leave with Save and Quit or close the world to friends. Only changed files are sent, and you can leave without waiting. Your own computer also keeps a copy.
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).
 - Friends you pick get the whole world, including everyone's inventories, so only pick people you trust. Copies are kept in `chainlink-worlds`, next to `saves`.
 
@@ -74,8 +74,8 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
 - Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.
-- Copies of shared worlds are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. It continues where it stopped if the friend leaves.
-- Changes made after the last 10-minute copy reach friends the next time you both play.
+- During play, copies are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. When you leave, they're sent as fast as your connection allows, up to 4 MB a second. It continues where it stopped if the friend leaves.
+- A friend who left before you, or whose copy you didn't wait for, gets the update the next time you play together. The same goes if your game crashes or you close its window.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source

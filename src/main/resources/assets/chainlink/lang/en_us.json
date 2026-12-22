@@ -238,7 +238,7 @@
   "chainlink.open.allowed_status_off_nocopy": "Added %s friends to your whitelist. No pop-ups: your Discord status is off.",
   "chainlink.shared.button": "Shared world",
   "chainlink.shared.title": "Shared world",
-  "chainlink.shared.about": "Friends you pick keep a copy of this world on their computer. It updates every 10 minutes while they play.",
+  "chainlink.shared.about": "Friends you pick keep a copy of this world on their computer. It updates when you leave the world.",
   "chainlink.shared.trust": "Only pick friends you trust. They get the whole world, including everyone's inventories, and keep it if you turn this off.",
   "chainlink.shared.nobody": "Allow friends to join first, then pick them here.",
   "chainlink.shared.state.none": "No copy",
@@ -273,5 +273,12 @@
   "chainlink.copies.declined": "OK, no copy will be kept.",
   "chainlink.copies.not_asked": "There's no world to copy right now.",
   "chainlink.copies.done": "Your copy of %s is up to date.",
-  "chainlink.copies.failed": "Couldn't copy the shared world. Check your free disk space, then rejoin to try again."
+  "chainlink.copies.failed": "Couldn't copy the shared world. Check your free disk space, then rejoin to try again.",
+  "chainlink.leaving.title": "Updating your friends' copies",
+  "chainlink.leaving.about": "You'll leave when this is done. If you don't wait, friends get the rest the next time you play together.",
+  "chainlink.leaving.saving": "Saving the world…",
+  "chainlink.leaving.failed": "Couldn't copy the world. Check your free disk space. You can still leave, and your world is saved as usual.",
+  "chainlink.leaving.now": "Leave now",
+  "chainlink.leaving.stay": "Keep playing",
+  "chainlink.leaving.friend": "[Chain Link] The host is leaving. Stay a moment while your copy of the world updates."
 }

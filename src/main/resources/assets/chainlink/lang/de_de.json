@@ -221,7 +221,7 @@
   "chainlink.join.status_off": "Zum Beitreten wird dein Discord-Status gebraucht. Schalte ihn in den Optionen von Chain Link ein oder frag nach dem Link.",
   "chainlink.shared.button": "Geteilte Welt",
   "chainlink.shared.title": "Geteilte Welt",
-  "chainlink.shared.about": "Ausgewählte Freunde behalten eine Kopie dieser Welt auf ihrem Computer. Sie wird alle 10 Minuten aktualisiert, solange sie spielen.",
+  "chainlink.shared.about": "Ausgewählte Freunde behalten eine Kopie dieser Welt auf ihrem Computer. Sie wird aktualisiert, wenn du die Welt verlässt.",
   "chainlink.shared.trust": "Wähle nur Freunde, denen du vertraust. Sie bekommen die ganze Welt mit allen Inventaren und behalten sie, auch wenn du dies ausschaltest.",
   "chainlink.shared.nobody": "Erlaube Freunden zuerst den Beitritt und wähle sie dann hier aus.",
   "chainlink.shared.state.none": "Keine Kopie",
@@ -256,5 +256,12 @@
   "chainlink.copies.declined": "OK, es wird keine Kopie behalten.",
   "chainlink.copies.not_asked": "Gerade gibt es keine Welt zum Kopieren.",
   "chainlink.copies.done": "Deine Kopie von %s ist aktuell.",
-  "chainlink.copies.failed": "Die geteilte Welt konnte nicht kopiert werden. Prüfe den Speicherplatz und tritt erneut bei."
+  "chainlink.copies.failed": "Die geteilte Welt konnte nicht kopiert werden. Prüfe den Speicherplatz und tritt erneut bei.",
+  "chainlink.leaving.title": "Kopien deiner Freunde werden aktualisiert",
+  "chainlink.leaving.about": "Du verlässt die Welt, wenn das fertig ist. Wenn du nicht wartest, bekommen Freunde den Rest beim nächsten gemeinsamen Spielen.",
+  "chainlink.leaving.saving": "Welt wird gespeichert…",
+  "chainlink.leaving.failed": "Die Welt konnte nicht kopiert werden. Prüfe den freien Speicherplatz. Du kannst sie trotzdem verlassen, sie wird wie immer gespeichert.",
+  "chainlink.leaving.now": "Jetzt verlassen",
+  "chainlink.leaving.stay": "Weiterspielen",
+  "chainlink.leaving.friend": "[Chain Link] Der Host geht. Bleib noch kurz, während deine Kopie der Welt aktualisiert wird."
 }
