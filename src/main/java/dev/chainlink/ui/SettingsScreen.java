@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.function.UnaryOperator;
 
 /**
- * Chain Link's settings page: whether Chain Link shows in your Discord status, and whether invites are sent as
- * Discord messages. Changes apply at once and are saved to {@code config/chainlink.properties}.
+ * Chain Link's settings page: whether Chain Link shows in your Discord status, and whether a pop-up
+ * shows when a friend opens a world you can join. Changes apply at once and are saved to {@code config/chainlink.properties}.
  */
 public final class SettingsScreen extends Screen {
     private static final int ROW_PAD = 8, SWITCH_W = Ore.TOGGLE_W;
@@ -40,15 +40,8 @@ public final class SettingsScreen extends Screen {
         g.drawString(font, title.copy().withStyle(net.minecraft.ChatFormatting.UNDERLINE), x, y, Ore.WHITE, false);
         y += 16;
         y = row(g, mx, my, x, y, w, "chainlink.settings.status", s.discordStatus(), old -> old.withDiscordStatus(!old.discordStatus()));
-        y = row(g, mx, my, x, y + 6, w, "chainlink.settings.invites", s.messageInvites(),
-                old -> old.withMessageInvites(!old.messageInvites()));
-        if (s.messageInvites() && !s.discordStatus()) {
-            y += 4;
-            for (var line : font.split(Component.translatable("chainlink.settings.invites_need_status"), w)) {
-                g.drawString(font, line, x, y, Ore.AMBER, false);
-                y += 10;
-            }
-        }
+        y = row(g, mx, my, x, y + 6, w, "chainlink.settings.popups", s.hostingPopups(),
+                old -> old.withHostingPopups(!old.hostingPopups()));
         super.render(g, mx, my, pt);
     }
 

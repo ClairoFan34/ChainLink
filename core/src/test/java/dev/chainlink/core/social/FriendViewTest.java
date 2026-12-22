@@ -10,8 +10,8 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FriendViewTest {
-    private static Friend f(long id, String name, boolean online, Presence.Where where, boolean invite) {
-        return new Friend(id, name, online, Optional.ofNullable(where), Optional.empty(), invite);
+    private static Friend f(long id, String name, boolean online, Presence.Where where, boolean canJoin) {
+        return new Friend(id, name, online, Optional.ofNullable(where), Optional.empty(), canJoin);
     }
 
     @Test
@@ -24,7 +24,7 @@ class FriendViewTest {
     }
 
     @Test
-    void groupsInOrderWithInvitesFirstAndEmptyGroupsSkipped() {
+    void groupsInOrderWithJoinableFirstAndEmptyGroupsSkipped() {
         List<FriendView.Group> g = FriendView.group(List.of(
                 f(1, "zed", true, Presence.Where.HOSTING, false),
                 f(2, "amy", true, Presence.Where.HOSTING, false),

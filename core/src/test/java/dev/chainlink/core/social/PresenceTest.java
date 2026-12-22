@@ -33,15 +33,4 @@ class PresenceTest {
         assertEquals(Presence.Where.MENUS, Presence.where("something else"));
         assertEquals(Presence.Where.MENUS, Presence.where(null));
     }
-
-    @Test
-    void partyIdsAreRandomAndRecognised() {
-        String a = Presence.newPartyId();
-        String b = Presence.newPartyId();
-        assertNotEquals(a, b);
-        assertTrue(Presence.isChainLinkPartyId(a));
-        assertTrue(a.length() >= 2 && a.length() <= 128); // Discord's limit
-        assertFalse(Presence.isChainLinkPartyId("cl1-xyz"));
-        assertFalse(Presence.isChainLinkPartyId(null));
-    }
 }

@@ -10,10 +10,10 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * The command Discord runs to start the game when a friend accepts an invite while Minecraft is closed. Works for
+ * The command Discord runs to start the game when someone presses Discord's own Join button while Minecraft is closed. Works for
  * Prism Launcher (and MultiMC-style launchers) on Windows and macOS: the game's parent process is the launcher,
  * and the instance is the folder around the game directory. Other launchers can't start one instance directly, so
- * nothing is registered for them and invites simply need the game running.
+ * nothing is registered for them and joining needs the game running.
  */
 final class LaunchCommand {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/discord");

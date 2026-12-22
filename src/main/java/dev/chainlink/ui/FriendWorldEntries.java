@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The "Friends' worlds" section at the top of the multiplayer server list: only worlds you were invited to, each
+ * The "Friends' worlds" section at the top of the multiplayer server list: only open worlds you're allowed to join, each
  * with a Join button. A world leaves the list as soon as its host closes it.
  *
  * <p>No mixin is needed: the list is a normal widget of the screen, and its entries are a public list. The
@@ -194,7 +194,7 @@ public final class FriendWorldEntries {
         }
 
         void join() {
-            Social.get().accept(world.hostId());
+            Social.get().join(world.hostId());
         }
 
         @Override
