@@ -186,6 +186,8 @@
   "chainlink.hosting.toast.body": "Vous pouvez entrer.",
   "chainlink.hosting.toast.key": "%s pour rejoindre",
   "chainlink.friends.no_worlds": "Aucun ouvert pour l'instant.",
+  "chainlink.settings.discord_invites": "Autoriser les invitations depuis Discord",
+  "chainlink.settings.discord_invites.body": "Permet d'envoyer depuis Discord une invitation à votre monde ouvert. Désactivé par défaut. Les alertes et le bouton Rejoindre du jeu fonctionnent dans tous les cas.",
   "chainlink.settings.popups": "Prévenir quand un ami ouvre son monde",
   "chainlink.settings.popups.body": "Affiche une alerte avec un bouton Rejoindre quand un ami ouvre un monde que vous pouvez rejoindre. Désactivé, son monde reste dans votre liste d'amis et le menu Multijoueur.",
   "chainlink.invite.result.notified": "%s est invité. Une alerte avec un bouton Rejoindre s'affichera dans son jeu.",

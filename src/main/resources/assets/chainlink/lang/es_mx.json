@@ -186,6 +186,8 @@
   "chainlink.hosting.toast.body": "Ya puedes entrar.",
   "chainlink.hosting.toast.key": "Pulsa %s para entrar",
   "chainlink.friends.no_worlds": "Ninguno abierto ahora.",
+  "chainlink.settings.discord_invites": "Permitir invitaciones desde la app de Discord",
+  "chainlink.settings.discord_invites.body": "Te deja enviar una invitación a tu mundo abierto desde Discord. Desactivado al principio. Los avisos y el botón Entrar del juego funcionan igual.",
   "chainlink.settings.popups": "Avisar cuando un amigo abra su mundo",
   "chainlink.settings.popups.body": "Muestra un aviso con un botón Entrar cuando un amigo abre un mundo en el que puedes entrar. Si lo desactivas, el mundo sigue en tu lista de amigos y en el menú Multijugador.",
   "chainlink.invite.result.notified": "Has invitado a %s. Verá un aviso con un botón Entrar en su juego.",

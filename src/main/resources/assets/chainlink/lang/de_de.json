@@ -186,6 +186,8 @@
   "chainlink.hosting.toast.body": "Du kannst beitreten.",
   "chainlink.hosting.toast.key": "%s zum Beitreten",
   "chainlink.friends.no_worlds": "Gerade keine offen.",
+  "chainlink.settings.discord_invites": "Einladungen aus der Discord-App erlauben",
+  "chainlink.settings.discord_invites.body": "Damit kannst du direkt aus Discord zu deiner offenen Welt einladen. Standardmäßig aus. Meldungen und Beitreten im Spiel gehen in jedem Fall.",
   "chainlink.settings.popups": "Melden, wenn ein Freund hostet",
   "chainlink.settings.popups.body": "Zeigt eine Meldung mit einem Knopf zum Beitreten, wenn ein Freund eine Welt öffnet, der du beitreten darfst. Aus: Die Welt steht weiterhin in deiner Freundesliste und im Mehrspielermenü.",
   "chainlink.invite.result.notified": "%s wurde eingeladen. Im Spiel erscheint eine Meldung mit einem Knopf zum Beitreten.",

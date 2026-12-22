@@ -16,6 +16,7 @@ class SettingsTest {
     void defaultsShowStatusAndHostingPopups() {
         assertTrue(Settings.DEFAULTS.discordStatus());
         assertTrue(Settings.DEFAULTS.hostingPopups());
+        assertFalse(Settings.DEFAULTS.discordInvites());
     }
 
     @Test
@@ -27,7 +28,7 @@ class SettingsTest {
     @Test
     void savesAndLoadsBack() throws Exception {
         Path f = dir.resolve("config").resolve("chainlink.properties");
-        Settings s = new Settings(false, true);
+        Settings s = new Settings(false, true, true);
         s.save(f);
         assertEquals(s, Settings.load(f));
         assertFalse(Files.exists(f.resolveSibling("chainlink.properties.tmp")));
@@ -39,12 +40,20 @@ class SettingsTest {
     void badValuesFallBackPerKey() throws Exception {
         Path f = dir.resolve("chainlink.properties");
         Files.writeString(f, "discordStatus = FALSE\nhostingPopups=maybe\n");
-        assertEquals(new Settings(false, true), Settings.load(f));
+        assertEquals(new Settings(false, true, false), Settings.load(f));
+    }
+
+    @Test
+    void oldInviteSettingDoesNotTurnDiscordInvitesOn() throws Exception {
+        Path f = dir.resolve("chainlink.properties");
+        Files.writeString(f, "discordStatus=true\ndiscordMessageInvites=true\n");
+        assertFalse(Settings.load(f).discordInvites());
     }
 
     @Test
     void withersChangeOneValue() {
-        assertEquals(new Settings(false, true), Settings.DEFAULTS.withDiscordStatus(false));
-        assertEquals(new Settings(true, false), Settings.DEFAULTS.withHostingPopups(false));
+        assertEquals(new Settings(false, true, false), Settings.DEFAULTS.withDiscordStatus(false));
+        assertEquals(new Settings(true, false, false), Settings.DEFAULTS.withHostingPopups(false));
+        assertEquals(new Settings(true, true, true), Settings.DEFAULTS.withDiscordInvites(true));
     }
 }
