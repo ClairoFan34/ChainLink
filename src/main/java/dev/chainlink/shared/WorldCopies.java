@@ -107,11 +107,15 @@ public final class WorldCopies {
      */
     public static CompletableFuture<Optional<String>> restore(World world, WorldStore.Copy copy) {
         Path saves = Minecraft.getInstance().getLevelSource().getBaseDir();
-        String name = Component.translatable("chainlink.copies.restored_name", world.name()).getString();
+        String wanted = Component.translatable("chainlink.copies.restored_name", world.name()).getString();
         return CompletableFuture.supplyAsync(() -> {
             try {
                 Files.createDirectories(saves);
-                Path folder = saves.resolve(FileUtil.findAvailableName(saves, name, ""));
+                String free = FileUtil.findAvailableName(saves, wanted, "");
+                Path folder = saves.resolve(free);
+                // A second copy's folder ends in (1), and its name should too. Otherwise keep the name as written:
+                // the folder's can have characters replaced.
+                String name = free.startsWith(wanted) ? free : wanted;
                 store(world.id()).restore(copy, folder);
                 prepare(folder.resolve("level.dat"), name);
                 return Optional.of(name);
