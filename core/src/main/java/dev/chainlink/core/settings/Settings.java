@@ -14,21 +14,38 @@ import java.util.Properties;
  * The player's Chain Link choices, kept in a small text file ({@code config/chainlink.properties}) so they last
  * between games. Holds no secrets and nothing about friends.
  *
- * @param discordStatus show Chain Link (and an open world) in the player's Discord status. On by default.
- * @param hostingPopups show a pop-up in game when a friend opens a world this player can join. On by default.
+ * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
+ * @param hostingPopups  show a pop-up in game when a friend opens a world this player can join. On by default.
+ * @param worldBackups   how many past versions of each shared world to keep on this computer, 1 to 10. 1 by default.
  */
-public record Settings(boolean discordStatus, boolean hostingPopups) {
-    public static final Settings DEFAULTS = new Settings(true, true);
+public record Settings(boolean discordStatus, boolean hostingPopups, int worldBackups) {
+    public static final int MIN_BACKUPS = 1;
+    public static final int MAX_BACKUPS = 10;
+    public static final Settings DEFAULTS = new Settings(true, true, MIN_BACKUPS);
 
     static final String STATUS_KEY = "discordStatus";
     static final String POPUPS_KEY = "hostingPopups";
+    static final String BACKUPS_KEY = "sharedWorldBackups";
+
+    public Settings {
+        worldBackups = Math.max(MIN_BACKUPS, Math.min(MAX_BACKUPS, worldBackups));
+    }
+
+    public Settings(boolean discordStatus, boolean hostingPopups) {
+        this(discordStatus, hostingPopups, MIN_BACKUPS);
+    }
 
     public Settings withDiscordStatus(boolean on) {
-        return new Settings(on, hostingPopups);
+        return new Settings(on, hostingPopups, worldBackups);
     }
 
     public Settings withHostingPopups(boolean on) {
-        return new Settings(discordStatus, on);
+        return new Settings(discordStatus, on, worldBackups);
+    }
+
+    /** Values outside 1 to 10 become the nearest allowed one. */
+    public Settings withWorldBackups(int count) {
+        return new Settings(discordStatus, hostingPopups, count);
     }
 
     /** Reads the file. Missing file, unreadable file or unknown values fall back to the defaults. */
@@ -41,7 +58,8 @@ public record Settings(boolean discordStatus, boolean hostingPopups) {
             return DEFAULTS;
         }
         return new Settings(bool(p.getProperty(STATUS_KEY), DEFAULTS.discordStatus),
-                bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups));
+                bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups),
+                whole(p.getProperty(BACKUPS_KEY), DEFAULTS.worldBackups));
     }
 
     /** Writes the file through a temporary copy, so a crash mid-write can't leave it half written. */
@@ -50,6 +68,7 @@ public record Settings(boolean discordStatus, boolean hostingPopups) {
         Properties p = new Properties();
         p.setProperty(STATUS_KEY, Boolean.toString(discordStatus));
         p.setProperty(POPUPS_KEY, Boolean.toString(hostingPopups));
+        p.setProperty(BACKUPS_KEY, Integer.toString(worldBackups));
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
             p.store(out, "Chain Link settings. Change them in game: Chain Link menu > Settings.");
@@ -58,6 +77,14 @@ public record Settings(boolean discordStatus, boolean hostingPopups) {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static int whole(String raw, int fallback) {
+        try {
+            return raw == null ? fallback : Integer.parseInt(raw.strip());
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 
