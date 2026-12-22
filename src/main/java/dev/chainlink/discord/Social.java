@@ -275,12 +275,15 @@ public final class Social {
             String party = asking != null ? HostBeacon.Ask.encode(asking.keys().publicKey(), asking.session())
                     : address.map(this::hostParty).orElse(null);
             if (!hosting) max = 1; // only matters while asking, when there's a party but no world
-            String signature = where + "|" + details + "|" + party + "|" + players + "|" + max;
+            // Discord only offers its own invite button for a status with a join secret, so without one it stays away.
+            String secret = hosting && ChainLinkSettings.discordInvites() && selfId() != 0
+                    ? HOST_SECRET + Long.toUnsignedString(selfId()) : null;
+            String signature = where + "|" + details + "|" + party + "|" + players + "|" + max + "|" + (secret != null);
             long now = System.currentTimeMillis();
             if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
             lastPresenceSignature = signature;
             lastPresenceAt = now;
-            publish(where, details, party, players, max, hosting && selfId() != 0 ? HOST_SECRET + Long.toUnsignedString(selfId()) : null);
+            publish(where, details, party, players, max, secret);
         });
     }
 

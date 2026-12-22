@@ -16,36 +16,43 @@ import java.util.Properties;
  *
  * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
  * @param hostingPopups  show a pop-up in game when a friend opens a world this player can join. On by default.
+ * @param discordInvites let the player send invites to their world from the Discord app. Off by default; the hosting
+ *                       pop-ups don't need it.
  * @param worldBackups   how many past versions of each shared world to keep on this computer, 1 to 10. 1 by default.
  */
-public record Settings(boolean discordStatus, boolean hostingPopups, int worldBackups) {
+public record Settings(boolean discordStatus, boolean hostingPopups, boolean discordInvites, int worldBackups) {
     public static final int MIN_BACKUPS = 1;
     public static final int MAX_BACKUPS = 10;
-    public static final Settings DEFAULTS = new Settings(true, true, MIN_BACKUPS);
+    public static final Settings DEFAULTS = new Settings(true, true, false, MIN_BACKUPS);
 
     static final String STATUS_KEY = "discordStatus";
     static final String POPUPS_KEY = "hostingPopups";
+    static final String INVITES_KEY = "discordInvites";
     static final String BACKUPS_KEY = "sharedWorldBackups";
 
     public Settings {
         worldBackups = Math.max(MIN_BACKUPS, Math.min(MAX_BACKUPS, worldBackups));
     }
 
-    public Settings(boolean discordStatus, boolean hostingPopups) {
-        this(discordStatus, hostingPopups, MIN_BACKUPS);
+    public Settings(boolean discordStatus, boolean hostingPopups, boolean discordInvites) {
+        this(discordStatus, hostingPopups, discordInvites, MIN_BACKUPS);
     }
 
     public Settings withDiscordStatus(boolean on) {
-        return new Settings(on, hostingPopups, worldBackups);
+        return new Settings(on, hostingPopups, discordInvites, worldBackups);
     }
 
     public Settings withHostingPopups(boolean on) {
-        return new Settings(discordStatus, on, worldBackups);
+        return new Settings(discordStatus, on, discordInvites, worldBackups);
+    }
+
+    public Settings withDiscordInvites(boolean on) {
+        return new Settings(discordStatus, hostingPopups, on, worldBackups);
     }
 
     /** Values outside 1 to 10 become the nearest allowed one. */
     public Settings withWorldBackups(int count) {
-        return new Settings(discordStatus, hostingPopups, count);
+        return new Settings(discordStatus, hostingPopups, discordInvites, count);
     }
 
     /** Reads the file. Missing file, unreadable file or unknown values fall back to the defaults. */
@@ -59,6 +66,7 @@ public record Settings(boolean discordStatus, boolean hostingPopups, int worldBa
         }
         return new Settings(bool(p.getProperty(STATUS_KEY), DEFAULTS.discordStatus),
                 bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups),
+                bool(p.getProperty(INVITES_KEY), DEFAULTS.discordInvites),
                 whole(p.getProperty(BACKUPS_KEY), DEFAULTS.worldBackups));
     }
 
@@ -68,6 +76,7 @@ public record Settings(boolean discordStatus, boolean hostingPopups, int worldBa
         Properties p = new Properties();
         p.setProperty(STATUS_KEY, Boolean.toString(discordStatus));
         p.setProperty(POPUPS_KEY, Boolean.toString(hostingPopups));
+        p.setProperty(INVITES_KEY, Boolean.toString(discordInvites));
         p.setProperty(BACKUPS_KEY, Integer.toString(worldBackups));
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
