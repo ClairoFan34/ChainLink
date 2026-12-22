@@ -30,6 +30,7 @@ class KnownNamesTest {
         KnownNames back = KnownNames.load(f);
         assertEquals(Optional.of("Steve_1"), back.get(123456789012345678L));
         assertEquals(Optional.of("Alex"), back.get(big));
+        assertEquals(java.util.Set.of(123456789012345678L, big), back.ids());
     }
 
     @Test

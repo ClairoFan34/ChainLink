@@ -47,6 +47,11 @@ public final class KnownNames {
         return out;
     }
 
+    /** Everyone with a remembered name. */
+    public java.util.Set<Long> ids() {
+        return java.util.Set.copyOf(names.keySet());
+    }
+
     public Optional<String> get(long discordId) {
         return Optional.ofNullable(names.get(discordId));
     }
