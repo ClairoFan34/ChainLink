@@ -43,6 +43,9 @@ public final class Ore {
 
     public static final int ICON_BG = 0xFF8B8D91;
 
+    /** Behind the question mark of a player whose skin isn't known. */
+    public static final int UNKNOWN_BG = 0xFF141415;
+
     /**
      * The chain icon: Minecraft's own chain block, drawn by the game in 3D, lying along the depth (Z) axis and seen
      * from above at an angle, so it runs diagonally into the screen. On an 18x18 grey square.
@@ -128,13 +131,13 @@ public final class Ore {
     }
 
     /**
-     * A square avatar: the player's Minecraft head when their skin is known and loaded, else initials of their name.
+     * A square avatar: the player's Minecraft head when their skin is known and loaded, else a question mark.
      */
     public static void avatar(GuiGraphics g, Font font, int x, int y, int size, String name,
                               java.util.Optional<String> minecraftName, boolean dim) {
         var skin = minecraftName.flatMap(PlayerHeads::skin);
         if (skin.isPresent()) head(g, x, y, size, skin.get(), dim);
-        else avatar(g, font, x, y, size, name, dim);
+        else unknownHead(g, font, x, y, size);
     }
 
     /** As above, for a Minecraft account id (players on the allow list). */
@@ -143,7 +146,7 @@ public final class Ore {
         var skin = PlayerHeads.skin(id);
         if (skin.isEmpty()) skin = PlayerHeads.skin(name);
         if (skin.isPresent()) head(g, x, y, size, skin.get(), dim);
-        else avatar(g, font, x, y, size, name, dim);
+        else unknownHead(g, font, x, y, size);
     }
 
     private static void head(GuiGraphics g, int x, int y, int size, net.minecraft.client.resources.PlayerSkin skin,
@@ -153,17 +156,21 @@ public final class Ore {
         if (dim) g.fill(x + 1, y + 1, x + size - 1, y + size - 1, 0x88000000);
     }
 
-    /** A square avatar with initials. */
-    public static void avatar(GuiGraphics g, Font font, int x, int y, int size, String name, boolean dim) {
-        box(g, x, y, size, size, dim ? LIGHT_LOW : MUTED);
-        String initials = initials(name);
-        g.drawString(font, initials, x + (size - font.width(initials)) / 2, y + (size - 8) / 2, BLACK, false);
-    }
-
-    public static String initials(String name) {
-        String letters = name == null ? "" : name.replaceAll("[^\\p{L}\\p{N}]", "");
-        if (letters.isEmpty()) return "?";
-        return letters.substring(0, Math.min(2, letters.length())).toUpperCase(java.util.Locale.ROOT);
+    /**
+     * The avatar of a player whose skin isn't known (or hasn't loaded yet): a dark box with a white question mark in
+     * its centre. The light edge keeps the box visible on dark rows. Big avatars get a double-size question mark.
+     */
+    private static void unknownHead(GuiGraphics g, Font font, int x, int y, int size) {
+        g.fill(x, y, x + size, y + size, PANEL_EDGE);
+        g.fill(x + 1, y + 1, x + size - 1, y + size - 1, UNKNOWN_BG);
+        int scale = size >= 24 ? 2 : 1;
+        var pose = g.pose();
+        pose.pushPose();
+        // The glyph itself is 5x7 pixels, without the font's spacing.
+        pose.translate(x + (size - 5 * scale) / 2, y + (size - 7 * scale) / 2, 0);
+        pose.scale(scale, scale, 1);
+        g.drawString(font, "?", 0, 0, WHITE, false);
+        pose.popPose();
     }
 
     public static boolean inside(double mx, double my, int x, int y, int w, int h) {
