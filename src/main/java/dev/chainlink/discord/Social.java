@@ -12,6 +12,7 @@ import dev.chainlink.core.social.JoinKeys;
 import dev.chainlink.core.social.OpenWorlds;
 import dev.chainlink.core.social.Presence;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.mods.JoinCheck;
 import dev.chainlink.settings.ChainLinkSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -816,7 +817,7 @@ public final class Social {
 
     // ---- joining ----
 
-    /** Joins the world behind a join secret, asking first if the player is in a world now. */
+    /** Joins the world behind a join secret: checks the player's mods, then asks first if they are in a world now. */
     public static void joinBySecret(String secret, Optional<String> hostName) {
         Optional<JoinAddress> address = JoinAddress.parse(secret);
         if (address.isEmpty()) {
@@ -824,10 +825,15 @@ public final class Social {
             toast("chainlink.invite.bad_address");
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
         String title = Component.translatable("chainlink.mp.world",
                 hostName.orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString())).getString();
-        Runnable connect = () -> connect(address.get(), title);
+        JoinCheck.run(address.get(), title, () -> joinChecked(address.get(), title));
+    }
+
+    /** The player's mods are fine for this world, or they chose to join anyway. */
+    private static void joinChecked(JoinAddress address, String title) {
+        Minecraft mc = Minecraft.getInstance();
+        Runnable connect = () -> connect(address, title);
         if (mc.level == null) {
             connect.run();
             return;
