@@ -44,6 +44,17 @@ class WorldVersionTest {
     }
 
     @Test
+    void survivesSending() {
+        WorldVersion v = WorldVersion.first();
+        assertEquals(v, WorldVersion.decode(v.encode()));
+        WorldVersion later = v.next().next();
+        assertEquals(later, WorldVersion.decode(later.encode()));
+        for (String bad : List.of("", "x 1 0123456789abcdef ", v.encode() + " more", v.world() + " 1 0123456789abcdef ,")) {
+            assertThrows(IllegalArgumentException.class, () -> WorldVersion.decode(bad), bad);
+        }
+    }
+
+    @Test
     void refusesBadValues() {
         UUID w = UUID.randomUUID();
         String id = "0123456789abcdef";

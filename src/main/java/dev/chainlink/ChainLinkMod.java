@@ -12,5 +12,6 @@ public final class ChainLinkMod {
     public ChainLinkMod(IEventBus modBus, ModContainer container) {
         ChainLinkClient.init();
         modBus.addListener(ChainLinkClient::onRegisterKeys);
+        modBus.addListener(dev.chainlink.shared.CopyMessages::register);
     }
 }

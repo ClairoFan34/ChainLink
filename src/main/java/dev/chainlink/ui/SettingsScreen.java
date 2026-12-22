@@ -38,6 +38,10 @@ public final class SettingsScreen extends Screen {
         int w = Math.min(width - 16, 420), x = (width - w) / 2;
         int y = ChainLinkNav.HEIGHT + 12;
         g.drawString(font, title.copy().withStyle(net.minecraft.ChatFormatting.UNDERLINE), x, y, Ore.WHITE, false);
+        Component copies = Component.translatable("chainlink.copies.button");
+        int cw = font.width(copies) + 14, cx = x + w - cw;
+        Ore.button(g, font, cx, y - 7, cw, 18, copies, Ore.Style.DARK, Ore.inside(mx, my, cx, y - 7, cw, 18), true);
+        hits.add(new Hit(cx, y - 7, cw, 18, () -> minecraft.setScreen(new CopiesScreen(this))));
         y += 16;
         y = row(g, mx, my, x, y, w, "chainlink.settings.status", s.discordStatus(), old -> old.withDiscordStatus(!old.discordStatus()));
         y = row(g, mx, my, x, y + 6, w, "chainlink.settings.popups", s.hostingPopups(),

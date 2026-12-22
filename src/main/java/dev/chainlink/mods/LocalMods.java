@@ -1,5 +1,6 @@
 package dev.chainlink.mods;
 
+import dev.chainlink.ChainLinkMod;
 import com.mojang.serialization.JsonOps;
 import dev.chainlink.core.mods.ModSet;
 import dev.chainlink.core.mods.ModSet.Need;
@@ -87,7 +88,8 @@ public final class LocalMods {
         List<ModSet.Mod> out = new ArrayList<>();
         for (IModInfo m : ModList.get().getMods()) {
             String id = m.getModId();
-            if (BUILT_IN.contains(id)) continue;
+            // Chain Link's own messages are optional on both sides, so friends never need the same version.
+            if (BUILT_IN.contains(id) || id.equals(ChainLinkMod.MOD_ID)) continue;
             Need need = mutualIds.contains(id) ? Need.BOTH_SIDES : neededIds.contains(id) ? Need.TO_JOIN
                     : optionalIds.contains(id) ? Need.MAYBE : Need.NO;
             out.add(new ModSet.Mod(id, m.getDisplayName(), m.getVersion().toString(), need, container(m)));

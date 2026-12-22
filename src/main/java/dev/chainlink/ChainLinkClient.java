@@ -1,5 +1,11 @@
 package dev.chainlink;
 
+import dev.chainlink.shared.SharedWorld;
+import dev.chainlink.shared.WorldCopies;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.chainlink.core.link.HostLink;
@@ -82,6 +88,14 @@ public final class ChainLinkClient {
         NeoForge.EVENT_BUS.addListener(dev.chainlink.ui.Nicknames::onRenderNameTag);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStarted);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStopping);
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> SharedWorld.onServerStopped(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> SharedWorld.onServerTick(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) SharedWorld.onPlayerJoined(p);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) SharedWorld.onPlayerLeft(p);
+        });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onLoggingOut);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenInit);
@@ -116,6 +130,7 @@ public final class ChainLinkClient {
         if (++tickCounter < CHECK_EVERY_TICKS) return;
         tickCounter = 0;
         Social.get().tick();
+        WorldCopies.tick();
         OpenToFriendsScreen.PendingInvites.tick();
         try {
             dev.chainlink.share.ChannelPost.tick();
@@ -143,20 +158,30 @@ public final class ChainLinkClient {
 
     private static void onServerStarted(ServerStartedEvent event) {
         dev.chainlink.host.WorldAllowLists.onWorldLoaded(event.getServer());
+        SharedWorld.onServerStarted(event.getServer());
     }
 
     private static void onServerStopping(ServerStoppingEvent event) {
         dev.chainlink.host.WorldAllowLists.onWorldStopping(event.getServer());
+        SharedWorld.onServerStopping(event.getServer());
         LINK.close();
     }
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        WorldCopies.onDisconnected();
         LINK.close();
     }
 
     // ---- chat messages ----
 
-    private static void say(Component c) {
+    /** A host picked this player for a copy of their world. In chat, so it doesn't interrupt play. */
+    public static void askToKeepCopy(String world, String size) {
+        say(Component.translatable("chainlink.copies.ask", world, size).append(" ")
+                .append(action("chainlink.copies.ask.yes", "/chainlink copy_world yes")).append(" ")
+                .append(action("chainlink.copies.ask.no", "/chainlink copy_world no")));
+    }
+
+    public static void say(Component c) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) mc.gui.getChat().addMessage(prefix().append(c));
     }
@@ -244,11 +269,21 @@ public final class ChainLinkClient {
                             ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.fixed.commands")));
                             return 1;
                         })))
+                .then(Commands.literal("copy_world")
+                        .then(Commands.literal("yes").executes(ctx -> answerCopy(true)))
+                        .then(Commands.literal("no").executes(ctx -> answerCopy(false))))
                 .then(Commands.literal("signout").executes(ctx -> {
                     DiscordSession.get().signOut();
                     ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.discord.signed_out")));
                     return 1;
                 })));
+    }
+
+    private static int answerCopy(boolean keep) {
+        boolean asked = WorldCopies.answer(keep);
+        say(Component.translatable(!asked ? "chainlink.copies.not_asked" : keep ? "chainlink.copies.started"
+                : "chainlink.copies.declined"));
+        return asked ? 1 : 0;
     }
 
     private static int status(CommandSourceStack source) {
