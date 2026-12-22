@@ -2,7 +2,7 @@
 
 Play your singleplayer Minecraft world with your Discord friends.
 
-Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, invites and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
+Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, pop-ups when a friend is hosting, and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
 
 > **Alpha.** This is an early test build. Some features haven't been tried in the game by many people yet. Please report anything that breaks.
 
@@ -11,7 +11,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - Minecraft **1.21.1** with **NeoForge 21.1.x**
 - **[e4mc](https://modrinth.com/mod/e4mc) 6.x**, installed separately. Chain Link needs it but doesn't include it.
 - **Windows** or **macOS**
-- A Discord account, for the friends list and invites (optional: copying the join link works without Discord)
+- A Discord account, for the friends list and pop-ups (optional: copying the join link works without Discord)
 
 ## Install
 
@@ -35,31 +35,33 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 ### Discord friends
 - **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons.
 - **Chain Link friends** stay on your list even when they're offline.
-- **Invite pop-ups** with a Join button (press **J** in game to join the invite on screen).
-- **Friends' worlds** section in the Multiplayer menu showing worlds you've been invited to.
+- **"Friend is hosting" pop-ups** with a Join button (press **J** in game) when a friend opens a world you're allowed to join. No Discord messages are sent. Both of you need Chain Link, signed in to Discord with Minecraft running; send anyone else the join link.
+- **Friends' worlds** section in the Multiplayer menu showing open worlds you're allowed to join.
 - Sign in with Discord once. Your sign-in is kept in your system's password store (Credential Manager on Windows, Keychain on macOS), and you can sign out at any time.
 
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has two switches, saved in `config/chainlink.properties`:
-- **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list, and Discord invites need it.
-- **Send invites as Discord messages** (on by default). Discord delivers every invite as a DM, so while this is off, **Allow** (the Invite button) only adds the friend to your whitelist and copies the join link for you to send.
+- **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list and to show the pop-up when you host.
+- **Pop up when a friend is hosting** (on by default). Off hides the pop-ups; friends' worlds still show in your lists.
 
 ### Post to a Discord channel (in `main`, not yet in the 0.1.0-alpha download)
 - Paste a channel webhook and Chain Link posts the join link there when you click **Post link** or tick the box when opening your world. The webhook is stored in your password store and never shown.
-- If you play through Prism Launcher or MultiMC, Discord can start the game for you when you accept an invite while Minecraft is closed.
+- If you play through Prism Launcher or MultiMC, Discord can start the game for you when you press Join on an invite someone sent from Discord itself while Minecraft is closed.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | **K** | Open the Chain Link friends list |
-| **J** | Join the invite that's on screen |
+| **J** | Join the friend whose pop-up is on screen |
 
 Both can be changed under Options > Controls > Key Binds > Chain Link.
 
 ## Known limits
 
-- With other launchers (including the official one), Minecraft has to be running already to accept an invite.
+- With other launchers (including the official one), Minecraft has to be running already to join from Discord.
+- While you host, your world's address is in your Discord status. Discord doesn't show it, but someone with their own tools could read it. The whitelist is what keeps them out.
+- Pop-ups reach about 20 allowed friends at a time; friends who are playing go first.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source
@@ -87,7 +89,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ## Project layout
 
-- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, invites and webhooks, with unit tests.
+- `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds and webhooks, with unit tests.
 - `src/main/java/dev/chainlink/` is the mod itself: the Discord bridge, e4mc bridge, screens and mixins.
 
 ## License

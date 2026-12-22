@@ -12,7 +12,7 @@ public final class NamePromptScreen extends Screen {
     private final Screen parent;
     private final long discordId;
     private final String friendName;
-    /** Runs after a valid name is saved, e.g. to send the invite the host asked for. May be null. */
+    /** Runs after a valid name is saved, e.g. to let the friend in as the host asked. May be null. */
     private final Runnable afterSave;
     private EditBox box;
     private Component error = Component.empty();

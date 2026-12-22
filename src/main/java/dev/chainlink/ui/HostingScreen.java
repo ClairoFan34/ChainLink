@@ -70,14 +70,14 @@ public final class HostingScreen extends Screen {
                 world.isEmpty() ? Component.translatable("chainlink.host.your_world").getString() : world)
                 .withStyle(ChatFormatting.UNDERLINE);
         int bw = 100;
-        int headW = iw - 24 - bw - 70;
+        boolean wlOn = !warnings.contains(SafetyCheck.Warning.WHITELIST_OFF);
+        Component wlTag = Component.translatable(wlOn ? "chainlink.host.wl_on" : "chainlink.host.wl_off");
+        int headW = iw - 24 - bw - (published ? font.width(wlTag) + 20 : 6);
         g.drawString(font, Component.literal(Ore.fit(font, head.getString(), headW)).withStyle(ChatFormatting.UNDERLINE),
                 ix + 24, cy + 4, Ore.WHITE, false);
         int tagX = ix + 24 + Math.min(headW, font.width(head)) + 6;
         if (published) {
-            boolean wl = !warnings.contains(SafetyCheck.Warning.WHITELIST_OFF);
-            Ore.tag(g, font, tagX, cy + 2, Component.translatable(wl ? "chainlink.host.wl_on" : "chainlink.host.wl_off"),
-                    wl ? Ore.OK_BG : Ore.BAD_BG, wl ? 0xFF9BD67E : Ore.RED);
+            Ore.tag(g, font, tagX, cy + 2, wlTag, wlOn ? Ore.OK_BG : Ore.BAD_BG, wlOn ? 0xFF9BD67E : Ore.RED);
         }
         if (open) {
             button(g, mx, my, ix + iw - bw, cy, bw, 18, Component.translatable("chainlink.host.close"), Ore.Style.DARK,
@@ -98,8 +98,9 @@ public final class HostingScreen extends Screen {
                 case COMMANDS_FOR_EVERYONE -> HostSafety::restrictCommandsToHost;
                 case ACCOUNT_CHECKS_OFF -> null;
             };
-            if (fix != null) button(g, mx, my, ix + iw - 46, cy + 1, 44, 16, Component.translatable("chainlink.action.fix"),
-                    Ore.Style.LIGHT, true, fix);
+            Component fixLabel = Component.translatable("chainlink.check.fix");
+            int fixW = Math.max(44, font.width(fixLabel) + 8);
+            if (fix != null) button(g, mx, my, ix + iw - fixW - 2, cy + 1, fixW, 16, fixLabel, Ore.Style.LIGHT, true, fix);
             cy += 20;
         }
 

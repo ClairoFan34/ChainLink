@@ -13,9 +13,9 @@ class SettingsTest {
     Path dir;
 
     @Test
-    void defaultsShowStatusAndSendMessageInvites() {
+    void defaultsShowStatusAndHostingPopups() {
         assertTrue(Settings.DEFAULTS.discordStatus());
-        assertTrue(Settings.DEFAULTS.messageInvites());
+        assertTrue(Settings.DEFAULTS.hostingPopups());
     }
 
     @Test
@@ -38,13 +38,13 @@ class SettingsTest {
     @Test
     void badValuesFallBackPerKey() throws Exception {
         Path f = dir.resolve("chainlink.properties");
-        Files.writeString(f, "discordStatus = FALSE\ndiscordMessageInvites=maybe\n");
+        Files.writeString(f, "discordStatus = FALSE\nhostingPopups=maybe\n");
         assertEquals(new Settings(false, true), Settings.load(f));
     }
 
     @Test
     void withersChangeOneValue() {
         assertEquals(new Settings(false, true), Settings.DEFAULTS.withDiscordStatus(false));
-        assertEquals(new Settings(true, false), Settings.DEFAULTS.withMessageInvites(false));
+        assertEquals(new Settings(true, false), Settings.DEFAULTS.withHostingPopups(false));
     }
 }

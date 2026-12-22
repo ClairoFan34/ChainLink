@@ -28,8 +28,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * "Open to friends": pick who can join, check safety, then open the world (commands off for guests) and invite.
- * Invites go out only once e4mc has an address and the whitelist is on.
+ * "Open to friends": pick who can join, check safety, then open the world (commands off for guests). The friends
+ * picked get a pop-up in their game once e4mc has an address and the whitelist is on.
  */
 public final class OpenToFriendsScreen extends Screen {
     private static final int ROW = 24;
@@ -79,7 +79,7 @@ public final class OpenToFriendsScreen extends Screen {
         IntegratedServer server = minecraft.getSingleplayerServer();
         // Like vanilla's Open to LAN, guests start in the world's game mode.
         if (server != null) lan = new LanSettings(server.getDefaultGameType());
-        // Only before opening: once friends can join, ticking someone means sending them another invite.
+        // Only before opening: once friends can join, ticking someone means letting them in now.
         if (server == null || (server.isPublished() && !closedToFriends()) || !Social.get().ready()) return;
         List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
         if (saved.isEmpty()) return;
@@ -128,7 +128,7 @@ public final class OpenToFriendsScreen extends Screen {
         int fy = y + h - 30;
         g.fill(x + 1, fy - 4, x + w - 1, y + h - 1, Ore.PICK);
         boolean open = server != null && server.isPublished() && !closedToFriends();
-        String verb = dev.chainlink.settings.ChainLinkSettings.messageInvites() ? "notify" : "allow";
+        String verb = dev.chainlink.settings.ChainLinkSettings.discordStatus() ? "notify" : "allow";
         Component go = open ? Component.translatable("chainlink.open." + verb, picked.size())
                 : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
         int gw = font.width(go) + 24;
@@ -433,7 +433,7 @@ public final class OpenToFriendsScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    /** Invites waiting for e4mc's address. Sent one by one once the world is open and safe to share. */
+    /** Friends waiting for e4mc's address. Whitelisted one by one once the world is open and safe to share. */
     public static final class PendingInvites {
         private static final List<Long> QUEUE = new ArrayList<>();
         private static long queuedAt;
@@ -457,33 +457,26 @@ public final class OpenToFriendsScreen extends Screen {
             if (!ChainLinkClient.LINK.current().isOpen() || !HostSafety.sharingAllowed() || !Social.get().ready()) return;
             List<Long> ids = List.copyOf(QUEUE);
             QUEUE.clear();
-            int[] sent = {0};
-            int[] allowed = {0};
+            int[] notified = {0};
+            int[] needLink = {0};
             boolean[] statusOff = {false};
             int[] done = {0};
             for (long id : ids) {
                 Social.get().invite(id, r -> {
-                    if (r == Social.InviteResult.SENT) {
-                        sent[0]++;
-                        FriendsScreen.INVITED.add(id);
-                    } else if (r == Social.InviteResult.ALLOWED || r == Social.InviteResult.STATUS_OFF) {
-                        // Whitelisted, but no Discord message was sent (message invites or Discord status are off).
-                        allowed[0]++;
-                        statusOff[0] |= r == Social.InviteResult.STATUS_OFF;
-                        FriendsScreen.INVITED.add(id);
+                    if (r == Social.InviteResult.NOTIFIED) notified[0]++;
+                    if (r.needsLink()) needLink[0]++;
+                    statusOff[0] |= r == Social.InviteResult.STATUS_OFF;
+                    if (++done[0] < ids.size()) return;
+                    Component text;
+                    if (needLink[0] > 0) {
+                        boolean copied = ChainLinkClient.copyLink() == ChainLinkClient.CopyResult.COPIED;
+                        text = Component.translatable((statusOff[0] ? "chainlink.open.allowed_status_off" : "chainlink.open.some_need_link")
+                                + (copied ? "" : "_nocopy"), needLink[0]);
+                    } else {
+                        text = Component.translatable("chainlink.open.notified", notified[0], ids.size());
                     }
-                    if (++done[0] == ids.size()) {
-                        Component text;
-                        if (allowed[0] > 0) {
-                            boolean copied = ChainLinkClient.copyLink() == ChainLinkClient.CopyResult.COPIED;
-                            text = Component.translatable((statusOff[0] ? "chainlink.open.allowed_status_off" : "chainlink.open.allowed")
-                                    + (copied ? "" : "_nocopy"), allowed[0]);
-                        } else {
-                            text = Component.translatable("chainlink.open.sent", sent[0], ids.size());
-                        }
-                        SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
-                                Component.literal("Chain Link"), text);
-                    }
+                    SystemToast.add(mc.getToasts(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                            Component.literal("Chain Link"), text);
                 });
             }
         }

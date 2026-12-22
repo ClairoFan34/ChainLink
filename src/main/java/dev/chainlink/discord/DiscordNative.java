@@ -81,18 +81,11 @@ public interface DiscordNative extends Library {
 
     interface ResultCallback extends Callback { void invoke(Pointer result, Pointer userData); }
 
-    interface AcceptActivityInviteCallback extends Callback {
-        void invoke(Pointer result, DString.ByValue joinSecret, Pointer userData);
-    }
-
-    interface ActivityInviteCallback extends Callback { void invoke(Pointer invite, Pointer userData); }
-
     interface ActivityJoinCallback extends Callback { void invoke(DString.ByValue joinSecret, Pointer userData); }
 
     int ACTIVITY_TYPE_PLAYING = 0;
     int PARTY_PRIVATE = 0;
     int PLATFORM_DESKTOP = 1;
-    int INVITE_TYPE_JOIN = 1;
 
     // ---- global ----
 
@@ -123,16 +116,10 @@ public interface DiscordNative extends Library {
     byte Discord_Client_GetCurrentUserV2(Pointer self, Pointer returnValue);
     void Discord_Client_AddLogCallback(Pointer self, LogCallback cb, FreeFn free, Pointer userData, int minSeverity);
 
-    // ---- rich presence and invites ----
+    // ---- rich presence and joining ----
 
     void Discord_Client_UpdateRichPresence(Pointer self, Pointer activity, ResultCallback cb, FreeFn free, Pointer userData);
     void Discord_Client_ClearRichPresence(Pointer self);
-    void Discord_Client_SendActivityInvite(Pointer self, long userId, DString.ByValue content, ResultCallback cb,
-                                           FreeFn free, Pointer userData);
-    void Discord_Client_AcceptActivityInvite(Pointer self, Pointer invite, AcceptActivityInviteCallback cb,
-                                             FreeFn free, Pointer userData);
-    void Discord_Client_SetActivityInviteCreatedCallback(Pointer self, ActivityInviteCallback cb, FreeFn free, Pointer userData);
-    void Discord_Client_SetActivityInviteUpdatedCallback(Pointer self, ActivityInviteCallback cb, FreeFn free, Pointer userData);
     void Discord_Client_SetActivityJoinCallback(Pointer self, ActivityJoinCallback cb, FreeFn free, Pointer userData);
     byte Discord_Client_GetUser(Pointer self, long userId, Pointer returnValue);
 
@@ -161,13 +148,6 @@ public interface DiscordNative extends Library {
     void Discord_ActivitySecrets_Init(Pointer self);
     void Discord_ActivitySecrets_Drop(Pointer self);
     void Discord_ActivitySecrets_SetJoin(Pointer self, DString.ByValue value);
-
-    void Discord_ActivityInvite_Drop(Pointer self);
-    long Discord_ActivityInvite_SenderId(Pointer self);
-    int Discord_ActivityInvite_Type(Pointer self);
-    long Discord_ActivityInvite_ApplicationId(Pointer self);
-    void Discord_ActivityInvite_PartyId(Pointer self, DString returnValue);
-    byte Discord_ActivityInvite_IsValid(Pointer self);
 
     byte Discord_UserHandle_GameActivity(Pointer self, Pointer returnValue);
 

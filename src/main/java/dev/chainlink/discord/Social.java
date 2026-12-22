@@ -6,7 +6,8 @@ import dev.chainlink.ChainLinkClient;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.core.social.FriendView;
-import dev.chainlink.core.social.InviteBook;
+import dev.chainlink.core.social.HostBeacon;
+import dev.chainlink.core.social.OpenWorlds;
 import dev.chainlink.core.social.Presence;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.settings.ChainLinkSettings;
@@ -33,7 +34,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Presence, invites and joining, on top of {@link DiscordSession}. Runs on the client thread only (SDK callbacks
+ * Presence, friends' worlds and joining, on top of {@link DiscordSession}. Runs on the client thread only (SDK callbacks
  * fire inside Discord_RunCallbacks, which we call from the client tick).
  *
  * <p>Privacy: friend data stays in memory. Friend names are shown in screens and toasts, never in chat or logs
@@ -41,7 +42,6 @@ import java.util.function.Consumer;
  */
 public final class Social {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/social");
-    private static final long INVITE_MAX_AGE_MS = 6 * 3600_000L;
     private static final long MIN_PRESENCE_INTERVAL_MS = 4000;
     private static final Social INSTANCE = new Social();
 
@@ -52,7 +52,10 @@ public final class Social {
     private Memory client;
     private boolean callbacksRegistered;
 
-    private final InviteBook<Memory> invites = new InviteBook<>(this::dropInvite);
+    /** Friends' worlds this player can join now. */
+    private final OpenWorlds worlds = new OpenWorlds();
+    /** What friends' statuses said about their worlds at the last refresh. */
+    private Map<Long, OpenWorlds.Seen> seenHosts = Map.of();
     /** Minecraft names the host typed for friends without Chain Link, saved on this computer. */
     private dev.chainlink.core.social.KnownNames typedNames;
     /** Friends seen running Chain Link since the game started. Memory only. */
@@ -67,17 +70,15 @@ public final class Social {
     /** The signed-in Discord user's id, or 0 until known. */
     private long selfId;
 
-    private String partyId;
+    /** Identifies this opening of our world, or null while not hosting. */
+    private String session;
     private String lastPresenceSignature = "";
     private long lastPresenceAt;
-    private boolean presenceConfirmed;
     /** Whether Chain Link has put anything in the player's Discord status since connecting. */
     private boolean presenceShown;
-    private final List<Runnable> afterPresence = new ArrayList<>();
 
     /** Player counts of friends' open worlds, from their Discord party. Memory only. */
     private final Map<Long, Integer> hostPlayers = new HashMap<>();
-    private static final long CLOSE_GRACE_MS = 15_000;
 
     private List<FriendView.Friend> cachedFriends = List.of();
     private List<FriendView.Friend> cachedOthers = List.of();
@@ -98,22 +99,16 @@ public final class Social {
         this.client = client;
         if (callbacksRegistered) return;
         callbacksRegistered = true;
-        DiscordNative.ActivityInviteCallback created = (invite, ud) -> safely("invite", () -> onInvite(invite, true));
-        DiscordNative.ActivityInviteCallback updated = (invite, ud) -> safely("invite update", () -> onInvite(invite, false));
         DiscordNative.ActivityJoinCallback join = (secret, ud) -> safely("join", () -> {
             String text = Handles.take(lib, secret);
             Minecraft.getInstance().execute(() -> requestJoin(text));
         });
-        keepAlive.add(created);
-        keepAlive.add(updated);
         keepAlive.add(join);
-        lib.Discord_Client_SetActivityInviteCreatedCallback(client, created, NO_FREE, Pointer.NULL);
-        lib.Discord_Client_SetActivityInviteUpdatedCallback(client, updated, NO_FREE, Pointer.NULL);
         lib.Discord_Client_SetActivityJoinCallback(client, join, NO_FREE, Pointer.NULL);
         safely("launch command", () -> LaunchCommand.detect().ifPresentOrElse(cmd -> {
             boolean ok = lib.Discord_Client_RegisterLaunchCommand(client, DiscordSession.APPLICATION_ID, Handles.in(cmd)) != 0;
-            LOG.info(ok ? "Discord can start this instance from an invite" : "Discord didn't accept the launch command");
-        }, () -> LOG.info("This launcher can't be started by Discord; invites need the game running")));
+            LOG.info(ok ? "Discord's Join button can start this instance" : "Discord didn't accept the launch command");
+        }, () -> LOG.info("This launcher can't be started by Discord")));
     }
 
     /** From DiscordSession once connected. */
@@ -135,8 +130,6 @@ public final class Social {
             } finally {
                 lib.Discord_UserHandle_Drop(self);
             }
-            // Invites that arrived before we knew who we are: drop any that are our own.
-            if (selfId != 0 && invites.remove(selfId)) cachedAt = 0;
         }
         return selfId;
     }
@@ -218,18 +211,16 @@ public final class Social {
     public void tick() {
         safely("pending join", this::runPendingJoin);
         if (!ready()) return;
+        safely("friends' worlds", this::updateWorlds);
         safely("presence", () -> {
-            invites.expire(System.currentTimeMillis(), INVITE_MAX_AGE_MS);
-            dropClosedWorlds();
-            dropJoinedWorlds();
             if (!ChainLinkSettings.discordStatus()) {
                 hidePresence();
                 return;
             }
             Minecraft mc = Minecraft.getInstance();
             boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
-            if (hosting && partyId == null) partyId = Presence.newPartyId();
-            if (!hosting) partyId = null;
+            if (hosting && session == null) session = HostBeacon.newSession();
+            if (!hosting) session = null;
             Presence.Where where = hosting ? Presence.Where.HOSTING : mc.level != null ? Presence.Where.IN_WORLD : Presence.Where.MENUS;
             int players = 1, max = 8;
             IntegratedServer server = mc.getSingleplayerServer();
@@ -238,22 +229,21 @@ public final class Social {
                 max = Math.max(players + 1, server.getMaxPlayers());
             }
             String details = Presence.details(mc.getUser().getName());
-            String address = hosting ? ChainLinkClient.LINK.address().map(JoinAddress::serverAddress).orElse(null) : null;
-            String signature = where + "|" + details + "|" + partyId + "|" + players + "|" + max + "|" + (address != null);
+            Optional<JoinAddress> address = hosting ? ChainLinkClient.LINK.address() : Optional.empty();
+            String party = address.map(this::beacon).orElse(null); // changes when the address or the whitelist does
+            String signature = where + "|" + details + "|" + party + "|" + players + "|" + max;
             long now = System.currentTimeMillis();
             if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
             lastPresenceSignature = signature;
             lastPresenceAt = now;
-            publish(where, details, hosting ? partyId : null, players, max, address);
+            publish(where, details, party, players, max, address.map(JoinAddress::serverAddress).orElse(null));
         });
     }
 
     /** Discord status is off in settings: take Chain Link out of the player's Discord status, once. */
     private void hidePresence() {
-        partyId = null;
-        presenceConfirmed = false;
+        session = null;
         lastPresenceSignature = "";
-        afterPresence.clear();
         if (!presenceShown) return;
         presenceShown = false;
         lib.Discord_Client_ClearRichPresence(client);
@@ -285,14 +275,13 @@ public final class Social {
                 lib.Discord_ActivityParty_SetMaxSize(partyHandle, max);
                 lib.Discord_ActivityParty_SetPrivacy(partyHandle, DiscordNative.PARTY_PRIVATE);
                 lib.Discord_Activity_SetParty(activity, partyHandle);
-                // The join address is the secret: Discord only gives it to people we invite.
+                // Lets Discord's own Join button work if the host invites someone from Discord themselves.
                 secrets = Handles.newHandle();
                 lib.Discord_ActivitySecrets_Init(secrets);
                 lib.Discord_ActivitySecrets_SetJoin(secrets, Handles.in(joinSecret));
                 lib.Discord_Activity_SetSecrets(activity, secrets);
                 lib.Discord_Activity_SetSupportedPlatforms(activity, DiscordNative.PLATFORM_DESKTOP);
             }
-            presenceConfirmed = false;
             presenceShown = true;
             DiscordNative.ResultCallback cb = (result, ud) -> safely("presence result", () -> {
                 String error = resultError(result);
@@ -301,10 +290,6 @@ public final class Social {
                     lastPresenceSignature = ""; // retry later
                     return;
                 }
-                presenceConfirmed = true;
-                List<Runnable> waiting = new ArrayList<>(afterPresence);
-                afterPresence.clear();
-                waiting.forEach(Runnable::run);
             });
             keepAlive.add(cb);
             lib.Discord_Client_UpdateRichPresence(client, activity, cb, NO_FREE, Pointer.NULL);
@@ -315,69 +300,11 @@ public final class Social {
         }
     }
 
-    /**
-     * A friend who invited us stopped hosting: drop their invite so the world leaves every list at once, and say so.
-     * Discord also marks the invite invalid when they leave the party; this catches it sooner.
-     */
-    private void dropClosedWorlds() {
-        long now = System.currentTimeMillis();
-        for (InviteBook.Invite<Memory> invite : invites.all()) {
-            if (now - invite.receivedAtMillis() < CLOSE_GRACE_MS) continue; // their presence may lag the invite
-            Optional<FriendView.Friend> host = friend(invite.senderId());
-            // Offline tells us nothing (they may only have closed Discord); Discord invalidates the invite if needed.
-            if (host.isEmpty() || !host.get().online() || host.get().where().orElse(null) == Presence.Where.HOSTING) continue;
-            if (invites.remove(invite.senderId())) {
-                cachedAt = 0;
-                dev.chainlink.ui.OreToast.closed(host.get().displayName(), host.get().minecraftName());
-            }
-        }
-    }
-
-    /**
-     * We're in a friend's world now (however we got there: Join here, Discord's own Join, a typed address): their
-     * invite is used, so it leaves the Invites list and the worlds list. The host is matched by Minecraft name.
-     */
-    private void dropJoinedWorlds() {
-        Minecraft mc = Minecraft.getInstance();
-        var connection = mc.getConnection();
-        if (mc.level == null || mc.isLocalServer() || connection == null) return;
-        java.util.Set<String> here = new java.util.HashSet<>();
-        for (var p : connection.getOnlinePlayers()) here.add(p.getProfile().getName().toLowerCase(java.util.Locale.ROOT));
-        for (InviteBook.Invite<Memory> invite : invites.all()) {
-            Optional<String> host = minecraftName(invite.senderId());
-            if (host.isPresent() && here.contains(host.get().toLowerCase(java.util.Locale.ROOT))
-                    && invites.use(invite.senderId())) {
-                cachedAt = 0;
-            }
-        }
-    }
-
-    /** A friend's world we were invited to and can join now. */
-    public record OpenWorld(long hostId, String hostName, int players) {}
-
-    /** Players in a friend's open world, from their Discord party, or 0 when unknown. */
-    public int players(long friendId) {
-        return hostPlayers.getOrDefault(friendId, 0);
-    }
-
-    /** Worlds we were invited to that are still open, newest first. */
-    public List<OpenWorld> openWorlds() {
-        if (!ready()) return List.of();
-        List<OpenWorld> out = new ArrayList<>();
-        for (InviteBook.Invite<Memory> invite : invites.all()) {
-            long id = invite.senderId();
-            Optional<FriendView.Friend> host = friend(id);
-            String name = host.map(FriendView.Friend::displayName).or(() -> displayName(id)).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString());
-            out.add(new OpenWorld(id, name, hostPlayers.getOrDefault(id, 0)));
-        }
-        return out;
-    }
-
-    /** The world closed: stop advertising it right away. Invites we sent become invalid on Discord's side. */
+    /** The world closed: stop advertising it right away, so it leaves friends' lists. */
     public void onLinkClosed() {
         if (!ready()) return;
         safely("clear presence", () -> {
-            partyId = null;
+            session = null;
             lastPresenceSignature = "";
             lastPresenceAt = 0;
             tick();
@@ -403,7 +330,9 @@ public final class Social {
         if (now - cachedAt < 500) return true;
         cachedAt = now;
         try {
-            List<FriendView.Friend> all = readFriends();
+            Map<Long, OpenWorlds.Seen> hosts = new HashMap<>();
+            List<FriendView.Friend> all = readFriends(hosts);
+            seenHosts = hosts;
             for (FriendView.Friend f : all) if (f.hasChainLink()) seenWithChainLink.add(f.discordId());
             cachedAll = all;
             cachedFriends = FriendView.chainLinkOnly(all, seenWithChainLink);
@@ -414,7 +343,7 @@ public final class Social {
         return true;
     }
 
-    private List<FriendView.Friend> readFriends() {
+    private List<FriendView.Friend> readFriends(Map<Long, OpenWorlds.Seen> hosts) {
         List<FriendView.Friend> out = new ArrayList<>();
         DiscordNative.HandleSpan span = new DiscordNative.HandleSpan();
         lib.Discord_Client_GetRelationships(client, span);
@@ -433,7 +362,7 @@ public final class Social {
                         if (link == FriendView.Link.FRIEND) { // Discord's list caught up
                             if (answeredRequests().remove(id)) saveAnsweredRequests();
                         } else if (answeredRequests().contains(id)) link = FriendView.Link.FRIEND;
-                        out.add(friendFrom(user, link));
+                        out.add(friendFrom(user, link, hosts));
                     } finally {
                         lib.Discord_UserHandle_Drop(user);
                     }
@@ -456,7 +385,7 @@ public final class Social {
         };
     }
 
-    private FriendView.Friend friendFrom(Memory user, FriendView.Link link) {
+    private FriendView.Friend friendFrom(Memory user, FriendView.Link link, Map<Long, OpenWorlds.Seen> hosts) {
         long id = lib.Discord_UserHandle_Id(user);
         DiscordNative.DString s = new DiscordNative.DString();
         lib.Discord_UserHandle_DisplayName(user, s);
@@ -467,36 +396,45 @@ public final class Social {
 
         Optional<Presence.Where> where = Optional.empty();
         Optional<String> mcName = Optional.empty();
+        String party = null;
         Memory activity = Handles.newHandle();
         if (lib.Discord_UserHandle_GameActivity(user, activity) != 0) {
             try {
                 where = Optional.of(Presence.where(optString(activity, true)));
                 mcName = Presence.minecraftName(optString(activity, false));
-                readPartySize(id, activity);
+                party = readParty(id, activity);
             } finally {
                 lib.Discord_Activity_Drop(activity);
             }
         }
+        hosts.put(id, seen(where, party));
         if (mcName.isPresent()) rememberName(id, mcName.get());
         if (mcName.isEmpty()) mcName = typedNames().get(id);
         if (mcName.isEmpty()) mcName = knownNames().get(id); // offline, or not in Minecraft right now
-        return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent(), link);
+        return new FriendView.Friend(id, name, online, where, mcName, worlds.from(id).isPresent() && !inWorldOf(mcName), link);
     }
 
-    private void readPartySize(long id, Memory activity) {
+    /** Reads the player count, and returns the party id (null when there is none). */
+    private String readParty(long id, Memory activity) {
         Memory party = Handles.newHandle();
         try {
             if (lib.Discord_Activity_Party(activity, party) == 0) {
                 hostPlayers.remove(id);
-                return;
+                return null;
             }
             try {
                 hostPlayers.put(id, lib.Discord_ActivityParty_CurrentSize(party));
+                DiscordNative.DString s = new DiscordNative.DString();
+                lib.Discord_ActivityParty_Id(party, s);
+                s.read();
+                return Handles.take(lib, s);
             } finally {
                 lib.Discord_ActivityParty_Drop(party);
             }
         } catch (Throwable t) {
-            hostPlayers.remove(id); // the count is a nice-to-have
+            hostPlayers.remove(id);
+            LOG.debug("Reading a friend's party failed", t);
+            return null;
         }
     }
 
@@ -616,17 +554,31 @@ public final class Social {
         return LinkResult.FAILED;
     }
 
-    // ---- sending invites (host) ----
+    // ---- letting friends in (host) ----
 
     /**
-     * SENT: whitelisted and invited by Discord message. ALLOWED: whitelisted only, because message invites are off
-     * in settings. STATUS_OFF: whitelisted only, because a Discord invite needs the Discord status, which is off.
+     * What happened after whitelisting a friend. NOTIFIED: their game is running Chain Link, so it shows the pop-up.
+     * NOT_PLAYING: they use Chain Link but aren't in Minecraft; they get the pop-up if they start it while the world
+     * is open. NO_CHAINLINK: never seen with Chain Link, so they need the link. STATUS_OFF: the player's Discord
+     * status is off in settings, so no friend's game can see the world and they need the link too.
      */
-    public enum InviteResult { SENT, ALLOWED, STATUS_OFF, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED }
+    public enum InviteResult {
+        NOTIFIED, NOT_PLAYING, NO_CHAINLINK, STATUS_OFF, NEED_NAME, NOT_HOSTING, NOT_FOUND, FAILED;
+
+        /** Whether the friend is on the whitelist now. */
+        public boolean allowed() {
+            return this == NOTIFIED || needsLink();
+        }
+
+        /** Whitelisted, but no pop-up right now: the host should send them the join link. */
+        public boolean needsLink() {
+            return this == NOT_PLAYING || this == NO_CHAINLINK || this == STATUS_OFF;
+        }
+    }
 
     /**
-     * Whitelists the friend first, then sends the Discord invite if message invites are on in settings. The whitelist
-     * is always on before any invite. With message invites off, nothing is sent in Discord.
+     * Whitelists the friend. That alone makes the "is hosting" pop-up appear in their game, because the status we
+     * publish says who is allowed. Nothing is sent as a Discord message.
      */
     public void invite(long discordId, Consumer<InviteResult> done) {
         if (!ready() || !ChainLinkClient.LINK.current().isOpen() || !HostSafety.sharingAllowed()) {
@@ -644,93 +596,94 @@ public final class Social {
                 return;
             }
             dev.chainlink.host.WorldAllowLists.rememberFriend(Minecraft.getInstance().getSingleplayerServer(), name.get(), discordId);
-            if (!ChainLinkSettings.messageInvites()) {
-                done.accept(InviteResult.ALLOWED);
-                return;
-            }
-            if (!ChainLinkSettings.discordStatus()) {
-                // Discord only delivers an invite to a world that's in the sender's status.
-                done.accept(InviteResult.STATUS_OFF);
-                return;
-            }
-            Runnable send = () -> sendInvite(discordId, done);
-            if (presenceConfirmed && partyId != null) send.run();
-            else {
-                afterPresence.add(send);
-                lastPresenceSignature = "";
-                lastPresenceAt = 0;
-                tick();
-            }
+            done.accept(reach(discordId)); // the next tick publishes the new list of allowed players
         }));
     }
 
-    private void sendInvite(long discordId, Consumer<InviteResult> done) {
-        safely("send invite", () -> {
-            DiscordNative.ResultCallback cb = (result, ud) -> safely("invite result", () -> {
-                String error = resultError(result);
-                if (error != null) LOG.warn("Discord invite failed: {}", error);
-                done.accept(error == null ? InviteResult.SENT : InviteResult.FAILED);
-            });
-            keepAlive.add(cb);
-            lib.Discord_Client_SendActivityInvite(client, discordId, Handles.in(inviteText()), cb, NO_FREE, Pointer.NULL);
-        });
+    private InviteResult reach(long discordId) {
+        if (!ChainLinkSettings.discordStatus()) return InviteResult.STATUS_OFF;
+        Optional<FriendView.Friend> f = friend(discordId);
+        if (f.isPresent() && f.get().hasChainLink()) return InviteResult.NOTIFIED;
+        boolean uses = seenWithChainLink.contains(discordId) || f.isPresent() && f.get().link() == FriendView.Link.FRIEND;
+        return uses ? InviteResult.NOT_PLAYING : InviteResult.NO_CHAINLINK;
     }
 
-    /** The text Discord shows with the invite, e.g. "Join me in Skyblock (Chain Link)". */
-    private static String inviteText() {
-        String world = "";
-        try {
-            IntegratedServer server = Minecraft.getInstance().getSingleplayerServer();
-            if (server != null) world = server.getWorldData().getLevelName();
-        } catch (Throwable ignored) {
-            // fall back to the plain text
+    /**
+     * The party id that tells allowed friends' games about this world. When the whitelist is too long to fit,
+     * friends who are running Chain Link now go first.
+     */
+    private String beacon(JoinAddress address) {
+        java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
+        List<HostSafety.Allowed> allowed = new ArrayList<>(HostSafety.allowed());
+        allowed.removeIf(a -> a.id().equals(me));
+        if (allowed.size() > HostBeacon.capacity(address)) {
+            java.util.Set<String> playing = new java.util.HashSet<>();
+            for (FriendView.Friend f : cachedAll) {
+                if (f.hasChainLink()) f.minecraftName().map(SafetyCheck::nameKey).ifPresent(playing::add);
+            }
+            allowed.sort(java.util.Comparator.comparing(a -> !playing.contains(SafetyCheck.nameKey(a.name()))));
         }
-        world = world == null ? "" : world.replaceAll("[\\p{Cntrl}]", "").strip();
-        if (world.length() > 48) world = world.substring(0, 48);
-        return world.isEmpty() ? "Join my Minecraft world (Chain Link)" : "Join me in " + world + " (Chain Link)";
+        return HostBeacon.encode(session, address, allowed.stream().map(HostSafety.Allowed::id).toList());
     }
 
-    // ---- receiving invites ----
+    // ---- friends' worlds ----
 
-    private void onInvite(Pointer invite, boolean created) {
-        Memory handle = Handles.newHandle();
-        handle.setPointer(0, invite.getPointer(0)); // we now own this invite (see SDK ownership rules)
-        if (lib.Discord_ActivityInvite_ApplicationId(handle) != DiscordSession.APPLICATION_ID
-                || lib.Discord_ActivityInvite_Type(handle) != DiscordNative.INVITE_TYPE_JOIN) {
-            lib.Discord_ActivityInvite_Drop(handle);
-            return;
-        }
-        long sender = lib.Discord_ActivityInvite_SenderId(handle);
-        if (sender == 0 || sender == selfId()) {
-            // Discord also hands the sender the invites they send; those aren't invites to us.
-            lib.Discord_ActivityInvite_Drop(handle);
-            return;
-        }
-        DiscordNative.DString s = new DiscordNative.DString();
-        lib.Discord_ActivityInvite_PartyId(handle, s);
-        s.read();
-        String party = Handles.take(lib, s);
-        boolean valid = lib.Discord_ActivityInvite_IsValid(handle) != 0;
-        boolean isNew = created && valid && invites.from(sender).map(i -> !i.partyId().equals(party)).orElse(true);
-        if (created) invites.put(sender, party, valid, System.currentTimeMillis(), handle);
-        else invites.update(sender, party, valid, System.currentTimeMillis(), handle);
+    /** Notices friends' worlds opening and closing, and shows the pop-ups. */
+    private void updateWorlds() {
+        if (!refreshFriends()) return;
+        OpenWorlds.News news = worlds.update(seenHosts, System.currentTimeMillis());
+        if (news.opened().isEmpty() && news.closed().isEmpty()) return;
         cachedAt = 0;
-        if (isNew) {
-            String who = displayName(sender).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString());
-            dev.chainlink.ui.OreToast.invite(sender, who);
+        if (!ChainLinkSettings.hostingPopups()) return;
+        for (long id : news.opened()) {
+            if (!inWorldOf(id)) dev.chainlink.ui.OreToast.hosting(id, displayName(id).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString()));
+        }
+        for (long id : news.closed()) {
+            Optional<FriendView.Friend> host = friend(id);
+            // Still hosting means they took us off the whitelist: the world just leaves the lists.
+            if (host.isEmpty() || host.get().where().orElse(null) == Presence.Where.HOSTING) continue;
+            dev.chainlink.ui.OreToast.closed(host.get().displayName(), host.get().minecraftName());
         }
     }
 
-    private void dropInvite(Memory handle) {
-        try {
-            if (lib != null) lib.Discord_ActivityInvite_Drop(handle);
-        } catch (Throwable t) {
-            LOG.debug("Dropping invite failed", t);
-        }
+    /** What a friend's status says about a world we could join. */
+    private static OpenWorlds.Seen seen(Optional<Presence.Where> where, String party) {
+        if (where.isEmpty()) return OpenWorlds.Seen.UNKNOWN; // offline, or their Chain Link lost Discord for a moment
+        if (where.get() != Presence.Where.HOSTING) return OpenWorlds.Seen.NOT_OPEN;
+        java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
+        return HostBeacon.parse(party).filter(b -> b.allows(me)).map(OpenWorlds.Seen::open).orElse(OpenWorlds.Seen.NOT_OPEN);
     }
 
-    public List<InviteBook.Invite<Memory>> invites() {
-        return invites.all();
+    /** Whether we're playing in this friend's world now, however we got there. Matched by Minecraft name. */
+    private boolean inWorldOf(long hostId) {
+        return inWorldOf(minecraftName(hostId));
+    }
+
+    private static boolean inWorldOf(Optional<String> host) {
+        Minecraft mc = Minecraft.getInstance();
+        var connection = mc.getConnection();
+        if (mc.level == null || mc.isLocalServer() || connection == null) return false;
+        return host.isPresent() && connection.getOnlinePlayers().stream()
+                .anyMatch(p -> p.getProfile().getName().equalsIgnoreCase(host.get()));
+    }
+
+    /** A friend's world we're allowed to join now. */
+    public record OpenWorld(long hostId, String hostName, int players) {}
+
+    /** Players in a friend's open world, from their Discord party, or 0 when unknown. */
+    public int players(long friendId) {
+        return hostPlayers.getOrDefault(friendId, 0);
+    }
+
+    /** Friends' worlds we can join, newest first. Leaves out the one we're in. */
+    public List<OpenWorld> openWorlds() {
+        if (!ready()) return List.of();
+        List<OpenWorld> out = new ArrayList<>();
+        for (long id : worlds.hosts()) {
+            if (inWorldOf(id)) continue;
+            out.add(new OpenWorld(id, displayName(id).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString()), players(id)));
+        }
+        return out;
     }
 
     public Optional<String> displayName(long userId) {
@@ -747,26 +700,14 @@ public final class Social {
         }
     }
 
-    /** Accepts the sender's invite and joins their world. */
-    public void accept(long senderId) {
-        Optional<InviteBook.Invite<Memory>> invite = invites.from(senderId);
-        if (invite.isEmpty() || !ready()) return;
-        safely("accept invite", () -> {
-            DiscordNative.AcceptActivityInviteCallback cb = (result, secret, ud) -> safely("accept result", () -> {
-                String text = Handles.take(lib, secret);
-                String error = resultError(result);
-                if (error != null) {
-                    LOG.warn("Accepting the Discord invite failed: {}", error);
-                    toast("chainlink.invite.failed");
-                    return;
-                }
-                // Accepted: the invite is used up, so it leaves the lists even if joining is cancelled.
-                if (invites.use(senderId)) cachedAt = 0;
-                joinBySecret(text, displayName(senderId));
-            });
-            keepAlive.add(cb);
-            lib.Discord_Client_AcceptActivityInvite(client, invite.get().handle(), cb, NO_FREE, Pointer.NULL);
-        });
+    /** Joins a friend's open world: the Join button on the pop-up, the friends list and the worlds list. */
+    public void join(long hostId) {
+        Optional<HostBeacon> world = worlds.from(hostId);
+        if (world.isEmpty()) {
+            toast("chainlink.join.gone");
+            return;
+        }
+        joinBySecret(world.get().address().serverAddress(), displayName(hostId));
     }
 
     // ---- joining ----

@@ -35,9 +35,9 @@ public final class ChainLinkSettings {
         return get().discordStatus();
     }
 
-    /** Send invites as Discord messages. */
-    public static boolean messageInvites() {
-        return get().messageInvites();
+    /** Pop up in game when a friend opens a world this player can join. */
+    public static boolean hostingPopups() {
+        return get().hostingPopups();
     }
 
     public static synchronized void set(Settings next) {

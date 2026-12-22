@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 /**
  * The single source of truth for "is my world open, and at what address".
  *
- * <p>Everything else in Chain Link (copy link, invites, friends list, multiplayer menu) reads this
+ * <p>Everything else in Chain Link (copy link, friends list, multiplayer menu) reads this
  * and listens for changes, so closing the world removes the link everywhere at once.
  * Thread-safe: e4mc reports from its own network thread, the game reads from the render thread.
  * A listener that throws is isolated so it cannot break the others or the caller.

@@ -121,7 +121,7 @@ public final class DiscordSession {
                 lib.Discord_Client_SetApplicationId(client, APPLICATION_ID);
                 addLogCallback();
                 addStatusCallback();
-                Social.get().attach(lib, client); // before Connect, so a join from a Discord invite isn't missed
+                Social.get().attach(lib, client); // before Connect, so a join from Discord isn't missed
             } else {
                 int status = lib.Discord_Client_GetStatus(client);
                 if (status == DiscordNative.STATUS_READY) {

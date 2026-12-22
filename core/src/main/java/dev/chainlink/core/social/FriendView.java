@@ -21,13 +21,13 @@ public final class FriendView {
      *
      * @param where       where their Chain Link says they are; empty when they aren't running Chain Link
      * @param minecraftName from their own Chain Link, else a name the host typed this session, else empty
-     * @param hasInvite   whether they've invited us to a world that is still open
+     * @param canJoin   whether they have a world open that we're allowed to join
      */
     public record Friend(long discordId, String displayName, boolean online, Optional<Presence.Where> where,
-                         Optional<String> minecraftName, boolean hasInvite, Link link) {
+                         Optional<String> minecraftName, boolean canJoin, Link link) {
         public Friend(long discordId, String displayName, boolean online, Optional<Presence.Where> where,
-                      Optional<String> minecraftName, boolean hasInvite) {
-            this(discordId, displayName, online, where, minecraftName, hasInvite, Link.NONE);
+                      Optional<String> minecraftName, boolean canJoin) {
+            this(discordId, displayName, online, where, minecraftName, canJoin, Link.NONE);
         }
 
         public Section section() {
@@ -47,12 +47,12 @@ public final class FriendView {
 
     /**
      * Only friends who use Chain Link: running it now, Chain Link friends (stored by Discord, so they show while
-     * offline), seen running it earlier this session, or who have invited us. Discord can't tell us who has Chain Link while it's
+     * offline), seen running it earlier this session, or hosting a world we can join. Discord can't tell us who has Chain Link while it's
      * closed, and we don't save friend data to disk, so friends only appear once seen this session.
      */
     public static List<Friend> chainLinkOnly(List<Friend> friends, java.util.Set<Long> seenThisSession) {
         return friends.stream()
-                .filter(f -> f.hasChainLink() || f.hasInvite() || f.link() != Link.NONE
+                .filter(f -> f.hasChainLink() || f.canJoin() || f.link() != Link.NONE
                         || seenThisSession.contains(f.discordId()))
                 .toList();
     }
@@ -67,7 +67,7 @@ public final class FriendView {
         return friends.stream().filter(f -> !with.contains(f.discordId())).toList();
     }
 
-    /** Groups in display order, empty groups left out. Invites first, then by name, within a group. */
+    /** Groups in display order, empty groups left out. Joinable worlds first, then by name, within a group. */
     public static List<Group> group(List<Friend> friends, String search) {
         String q = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
         List<Group> out = new ArrayList<>();
@@ -76,7 +76,7 @@ public final class FriendView {
                     .filter(f -> f.section() == s)
                     .filter(f -> q.isEmpty() || f.displayName().toLowerCase(Locale.ROOT).contains(q)
                             || f.minecraftName().map(n -> n.toLowerCase(Locale.ROOT).contains(q)).orElse(false))
-                    .sorted(Comparator.comparing((Friend f) -> !f.hasInvite())
+                    .sorted(Comparator.comparing((Friend f) -> !f.canJoin())
                             .thenComparing(f -> f.displayName().toLowerCase(Locale.ROOT)))
                     .toList();
             if (!in.isEmpty()) out.add(new Group(s, in));

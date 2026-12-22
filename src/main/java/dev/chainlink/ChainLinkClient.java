@@ -75,10 +75,7 @@ public final class ChainLinkClient {
             if (s.isOpen()) Minecraft.getInstance().execute(ChainLinkClient::announceOpen);
             else {
                 lastWarnings = List.of();
-                Minecraft.getInstance().execute(() -> {
-                    FriendsScreen.forgetInvited(); // those invites end with this address
-                    Social.get().onLinkClosed();
-                });
+                Minecraft.getInstance().execute(() -> Social.get().onLinkClosed());
             }
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onClientTick);
@@ -279,8 +276,8 @@ public final class ChainLinkClient {
         try {
             var screen0 = event.getScreen();
             if (screen0 instanceof TitleScreen || screen0 instanceof JoinMultiplayerScreen) {
-                int invites = Social.get().invites().size();
-                Component label = invites > 0 ? Component.translatable("chainlink.button.friends_count", invites)
+                int worlds = Social.get().openWorlds().size();
+                Component label = worlds > 0 ? Component.translatable("chainlink.button.friends_count", worlds)
                         : Component.translatable("chainlink.button.friends");
                 int bw = Math.max(100, Minecraft.getInstance().font.width(label) + 16);
                 event.addListener(Button.builder(label, b -> Minecraft.getInstance().setScreen(new FriendsScreen(screen0)))

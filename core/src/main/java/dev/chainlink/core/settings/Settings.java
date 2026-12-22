@@ -14,20 +14,20 @@ import java.util.Properties;
  * The player's Chain Link choices, kept in a small text file ({@code config/chainlink.properties}) so they last
  * between games. Holds no secrets and nothing about friends.
  *
- * @param discordStatus  show Chain Link (and an open world) in the player's Discord status. On by default.
- * @param messageInvites send invites as Discord messages. On by default. Off: Invite only whitelists the friend.
+ * @param discordStatus show Chain Link (and an open world) in the player's Discord status. On by default.
+ * @param hostingPopups show a pop-up in game when a friend opens a world this player can join. On by default.
  */
-public record Settings(boolean discordStatus, boolean messageInvites) {
+public record Settings(boolean discordStatus, boolean hostingPopups) {
     public static final Settings DEFAULTS = new Settings(true, true);
 
     static final String STATUS_KEY = "discordStatus";
-    static final String INVITES_KEY = "discordMessageInvites";
+    static final String POPUPS_KEY = "hostingPopups";
 
     public Settings withDiscordStatus(boolean on) {
-        return new Settings(on, messageInvites);
+        return new Settings(on, hostingPopups);
     }
 
-    public Settings withMessageInvites(boolean on) {
+    public Settings withHostingPopups(boolean on) {
         return new Settings(discordStatus, on);
     }
 
@@ -41,7 +41,7 @@ public record Settings(boolean discordStatus, boolean messageInvites) {
             return DEFAULTS;
         }
         return new Settings(bool(p.getProperty(STATUS_KEY), DEFAULTS.discordStatus),
-                bool(p.getProperty(INVITES_KEY), DEFAULTS.messageInvites));
+                bool(p.getProperty(POPUPS_KEY), DEFAULTS.hostingPopups));
     }
 
     /** Writes the file through a temporary copy, so a crash mid-write can't leave it half written. */
@@ -49,7 +49,7 @@ public record Settings(boolean discordStatus, boolean messageInvites) {
         Files.createDirectories(file.toAbsolutePath().getParent());
         Properties p = new Properties();
         p.setProperty(STATUS_KEY, Boolean.toString(discordStatus));
-        p.setProperty(INVITES_KEY, Boolean.toString(messageInvites));
+        p.setProperty(POPUPS_KEY, Boolean.toString(hostingPopups));
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try (Writer out = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
             p.store(out, "Chain Link settings. Change them in game: Chain Link menu > Settings.");
