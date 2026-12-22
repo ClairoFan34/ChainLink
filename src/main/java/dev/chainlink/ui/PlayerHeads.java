@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 /**
  * Minecraft skins for avatars. Looks a player up by Minecraft name (or id) once, in the background, and keeps the
  * skin in memory for the session. Until a skin is ready, or when there is none (no such account, offline, the
- * lookup fails), {@link #skin} answers empty and the caller draws initials instead. Nothing is written to disk
+ * lookup fails), {@link #skin} answers empty and the caller draws a question mark instead. Nothing is written to disk
  * beyond the game's own skin cache, and only Java's own HTTP client is used, so it works the same on every OS.
  */
 public final class PlayerHeads {
