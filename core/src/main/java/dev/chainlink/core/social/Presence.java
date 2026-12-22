@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
  * "details" line ("Playing as Notch"). Discord only exposes this presence to the player's friends, and only to
  * Chain Link (the SDK shows activities of the current application only). Minecraft names are public anyway.
  *
- * <p>None of these lines hold the join address. While hosting, it goes in the status's party id, which Discord
- * doesn't display; see {@link HostBeacon}.
+ * <p>None of these lines hold the join address. While hosting, the status's party id, which
+ * Discord doesn't display, lets friends' games ask for it; see {@link HostBeacon}.
  */
 public final class Presence {
     public enum Where {

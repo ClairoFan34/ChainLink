@@ -1,6 +1,5 @@
 package dev.chainlink.core.social;
 
-import dev.chainlink.core.link.JoinAddress;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -13,14 +12,14 @@ class OpenWorldsTest {
     private final OpenWorlds worlds = new OpenWorlds();
 
     private static OpenWorlds.Seen open(String session) {
-        return OpenWorlds.Seen.open(new HostBeacon(session, JoinAddress.parse(session + ".e4mc.link").orElseThrow(), Set.of()));
+        return OpenWorlds.Seen.open(new HostBeacon(session, Set.of()));
     }
 
     @Test
     void announcesAWorldOnceAndKeepsItListed() {
         assertEquals(List.of(1L), worlds.update(Map.of(1L, open("one")), 0).opened());
         assertEquals(List.of(), worlds.update(Map.of(1L, open("one")), 1000).opened());
-        assertEquals("one.e4mc.link", worlds.from(1).orElseThrow().address().serverAddress());
+        assertEquals("one", worlds.from(1).orElseThrow().session());
     }
 
     @Test
@@ -52,11 +51,14 @@ class OpenWorldsTest {
     }
 
     @Test
-    void newAddressInTheSameSessionIsUsedWithoutNews() {
+    void worldStaysWhileTheHostIsLettingSomeoneIn() {
         worlds.update(Map.of(1L, open("one")), 0);
-        HostBeacon moved = new HostBeacon("one", JoinAddress.parse("moved.e4mc.link").orElseThrow(), Set.of());
-        assertEquals(List.of(), worlds.update(Map.of(1L, OpenWorlds.Seen.open(moved)), 1000).opened());
-        assertEquals("moved.e4mc.link", worlds.from(1).orElseThrow().address().serverAddress());
+        for (long now = 1000; now <= 60_000; now += 1000) {
+            OpenWorlds.News news = worlds.update(Map.of(1L, OpenWorlds.Seen.BUSY, 2L, OpenWorlds.Seen.BUSY), now);
+            assertTrue(news.opened().isEmpty() && news.closed().isEmpty());
+        }
+        assertEquals(List.of(1L), worlds.hosts());
+        assertEquals(List.of(), worlds.update(Map.of(1L, open("one")), 61_000).opened());
     }
 
     @Test
