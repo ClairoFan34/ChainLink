@@ -6,6 +6,7 @@ import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.core.safety.WorldAllowList;
 import dev.chainlink.core.social.FriendView;
 import dev.chainlink.discord.Social;
+import dev.chainlink.e4mc.E4mcBridge;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.host.WorldAllowLists;
 import net.minecraft.client.Minecraft;
@@ -78,8 +79,8 @@ public final class OpenToFriendsScreen extends Screen {
         IntegratedServer server = minecraft.getSingleplayerServer();
         // Like vanilla's Open to LAN, guests start in the world's game mode.
         if (server != null) lan = new LanSettings(server.getDefaultGameType());
-        // Only before opening: once the world is open, ticking someone means sending them another invite.
-        if (server == null || server.isPublished() || !Social.get().ready()) return;
+        // Only before opening: once friends can join, ticking someone means sending them another invite.
+        if (server == null || (server.isPublished() && !closedToFriends()) || !Social.get().ready()) return;
         List<WorldAllowList.Player> saved = WorldAllowLists.saved(server);
         if (saved.isEmpty()) return;
         // Friends without Chain Link: bring back the Minecraft name typed for them before, so they can be picked.
@@ -115,7 +116,7 @@ public final class OpenToFriendsScreen extends Screen {
         int x = (width - w) / 2, y = top + (height - top - 8 - h) / 2;
         Ore.panel(g, x, y, w, h);
         IntegratedServer server = minecraft.getSingleplayerServer();
-        String world = server == null ? "your world" : server.getWorldData().getLevelName();
+        String world = server == null ? Component.translatable("chainlink.host.your_world").getString() : server.getWorldData().getLevelName();
         g.fill(x + 1, y + 1, x + w - 1, y + 22, Ore.BLACK);
         g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.heading", world).getString(), w - 16), x + 8, y + 8, Ore.WHITE, false);
 
@@ -126,7 +127,7 @@ public final class OpenToFriendsScreen extends Screen {
         // Footer
         int fy = y + h - 30;
         g.fill(x + 1, fy - 4, x + w - 1, y + h - 1, Ore.PICK);
-        boolean open = server != null && server.isPublished();
+        boolean open = server != null && server.isPublished() && !closedToFriends();
         String verb = dev.chainlink.settings.ChainLinkSettings.messageInvites() ? "notify" : "allow";
         Component go = open ? Component.translatable("chainlink.open." + verb, picked.size())
                 : Component.translatable("chainlink.open.open_and_" + verb, picked.size());
@@ -325,6 +326,11 @@ public final class OpenToFriendsScreen extends Screen {
         return y + 24;
     }
 
+    /** The world was open and has been closed to friends: opening it again only restarts e4mc's tunnel. */
+    static boolean closedToFriends() {
+        return !ChainLinkClient.LINK.current().isOpen() && E4mcBridge.canRestart();
+    }
+
     private void toggle(long id) {
         if (!picked.remove(id)) picked.add(id);
     }
@@ -333,11 +339,14 @@ public final class OpenToFriendsScreen extends Screen {
         IntegratedServer server = minecraft.getSingleplayerServer();
         if (server == null) return;
         List<Long> toInvite = List.copyOf(picked);
-        if (server.isPublished() && !ChainLinkClient.LINK.current().isOpen()
-                && dev.chainlink.e4mc.E4mcBridge.tunnelState() == dev.chainlink.e4mc.E4mcBridge.Tunnel.STOPPED) {
-            // Closed to friends earlier: the world stays open to LAN but e4mc's tunnel is off, so nothing would arrive.
-            status = Component.translatable("chainlink.open.tunnel_stopped");
-            return;
+        if (closedToFriends()) {
+            // Closed to friends earlier: the world is still open to LAN, so only e4mc's tunnel has to start again. The
+            // whitelist goes on first; the server handles these in order.
+            HostSafety.turnWhitelistOn();
+            if (!E4mcBridge.restartTunnel()) {
+                status = Component.translatable("chainlink.open.cant_reopen");
+                return;
+            }
         }
         if (!server.isPublished()) {
             // The host's choices from the settings button (vanilla's Open to LAN options). Commands are off for

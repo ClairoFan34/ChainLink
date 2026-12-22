@@ -195,6 +195,13 @@ public interface DiscordNative extends Library {
     void Discord_ClientResult_Error(Pointer self, DString returnValue);
     byte Discord_ClientResult_Successful(Pointer self);
     int Discord_ClientResult_ErrorCode(Pointer self);
+    int Discord_ClientResult_Type(Pointer self);
+    /** HTTP status of a failed call to Discord, or 0. */
+    int Discord_ClientResult_Status(Pointer self);
+    byte Discord_ClientResult_Retryable(Pointer self);
+
+    /** Discord_ErrorType: the player is offline, or the network got in the way. */
+    int ERROR_TYPE_NETWORK = 1;
 
     /** Discord's "You are already friends with that user" (friends of the requested type). */
     int ERROR_ALREADY_FRIENDS = 80007;

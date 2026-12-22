@@ -7,7 +7,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Asks the host for a friend's Minecraft name when the friend doesn't have Chain Link. Kept in memory only. */
+/** Asks the host for a friend's Minecraft name when the friend doesn't have Chain Link. Saved on this computer. */
 public final class NamePromptScreen extends Screen {
     private final Screen parent;
     private final long discordId;
@@ -35,6 +35,7 @@ public final class NamePromptScreen extends Screen {
         box = new EditBox(font, cx - 100, height / 2 - 10, 200, 20, Component.translatable("chainlink.allow.name"));
         box.setMaxLength(16);
         box.setHint(Component.translatable("chainlink.allow.hint"));
+        Social.get().typedName(discordId).ifPresent(box::setValue);
         addRenderableWidget(box);
         addRenderableWidget(Button.builder(Component.translatable(afterSave == null ? "chainlink.name.save" : "chainlink.friends.invite"), b -> save())
                 .bounds(cx - 100, height / 2 + 16, 98, 20).build());

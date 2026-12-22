@@ -116,6 +116,38 @@ public final class E4mcBridge {
     }
 
     /**
+     * Whether e4mc ran for this open world but its tunnel is down (closed to friends, or it couldn't reach its relay),
+     * so {@link #restartTunnel} can bring it back. False when e4mc never ran for a world, or can't be read.
+     */
+    public static boolean canRestart() {
+        try {
+            if (!hostingOwnPublishedWorld() || tunnelState() == Tunnel.UNKNOWN) return false; // also finds the fields
+            Object session = sessionField.get(null);
+            return session != null && !List.of("STARTING", "STARTED").contains(String.valueOf(stateField.get(session)));
+        } catch (Throwable t) {
+            LOG.debug("Could not check e4mc's session", t);
+            return false;
+        }
+    }
+
+    /**
+     * Starts the tunnel again on the world that's already open, with e4mc's own command ({@code /e4mc restart}, in
+     * every 6.x). e4mc then announces an address in chat as it does the first time, which {@link #readAnnouncement}
+     * picks up. Returns false if it couldn't be sent.
+     */
+    public static boolean restartTunnel() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || !canRestart()) return false;
+            mc.player.connection.sendCommand("e4mc restart");
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("Could not ask e4mc to start again: {}", t.toString());
+            return false;
+        }
+    }
+
+    /**
      * Stops e4mc's tunnel with e4mc's own command ({@code /e4mc stop}), as the host would type it. Strangers can
      * no longer reach the world; the world itself keeps running. Returns false if it couldn't be sent.
      */

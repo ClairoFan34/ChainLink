@@ -6,7 +6,6 @@ import dev.chainlink.core.link.HostLink;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
 import dev.chainlink.discord.DiscordSession;
-import dev.chainlink.discord.DiscordTestScreen;
 import dev.chainlink.discord.Social;
 import dev.chainlink.ui.FriendsScreen;
 import dev.chainlink.ui.FriendWorldEntries;
@@ -76,7 +75,10 @@ public final class ChainLinkClient {
             if (s.isOpen()) Minecraft.getInstance().execute(ChainLinkClient::announceOpen);
             else {
                 lastWarnings = List.of();
-                Minecraft.getInstance().execute(() -> Social.get().onLinkClosed());
+                Minecraft.getInstance().execute(() -> {
+                    FriendsScreen.forgetInvited(); // those invites end with this address
+                    Social.get().onLinkClosed();
+                });
             }
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onClientTick);
@@ -247,15 +249,6 @@ public final class ChainLinkClient {
                 .then(Commands.literal("signout").executes(ctx -> {
                     DiscordSession.get().signOut();
                     ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.discord.signed_out")));
-                    return 1;
-                }))
-                .then(Commands.literal("discordtest").executes(ctx -> {
-                    // Open next tick: the chat screen closes itself after a command runs.
-                    Minecraft mc = Minecraft.getInstance();
-                    mc.tell(() -> {
-                        mc.setScreen(new DiscordTestScreen());
-                        DiscordSession.get().start();
-                    });
                     return 1;
                 })));
     }

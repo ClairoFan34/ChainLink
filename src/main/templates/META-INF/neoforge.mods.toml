@@ -7,6 +7,9 @@ modId = "${mod_id}"
 version = "${mod_version}"
 displayName = "${mod_name}"
 authors = "${mod_authors}"
+# The chain from the top left of Chain Link's menus.
+logoFile = "chainlink.png"
+logoBlur = false
 description = '''${mod_description}'''
 # Client-only: friends joining your world don't need Chain Link installed.
 displayTest = "IGNORE_ALL_VERSION"

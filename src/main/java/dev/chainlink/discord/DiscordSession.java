@@ -4,30 +4,33 @@ import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
 import com.sun.jna.Pointer;
+import dev.chainlink.core.net.Backoff;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * Stage 2 test: sign in with the Discord Social SDK and read the friends list, all from the client thread.
+ * The connection to Discord: signing in with the Discord Social SDK, staying connected, and signing out, all from the
+ * client thread. {@link Social} does the rest (friends, status, invites) once this says it's ready.
+ *
+ * <p>Only one sign-in runs at a time. When the connection drops, Chain Link tries again by itself, waiting longer each
+ * time ({@link Backoff}), and never shows Discord's approval prompt unless the player clicked something.
  *
  * <p>Privacy and safety rules followed here:
  * <ul>
  *   <li>The access token lives only in local variables during the callback chain and is freed from native
  *       memory right away. The refresh token is kept only in the OS password store ({@link TokenStore}),
  *       never in a file of ours. Neither is ever logged or shown.</li>
- *   <li>Friend names are kept in memory for the test screen only. They are not logged or sent to chat,
- *       because Minecraft writes chat to latest.log.</li>
+ *   <li>Names are not logged or sent to chat, because Minecraft writes chat to latest.log.</li>
  *   <li>Every native call is wrapped so a Java-side failure can't crash the game.</li>
  * </ul>
  */
@@ -37,12 +40,6 @@ public final class DiscordSession {
     public static final long APPLICATION_ID = 1583472745709183179L;
     private static final String LIB_NAME = "discord_partner_sdk";
     private static final Pattern SECRETISH = Pattern.compile("[A-Za-z0-9._~+/=-]{24,}");
-
-    public record Friend(String name, String username, int status) {
-        public boolean online() {
-            return status != DiscordNative.USER_STATUS_OFFLINE && status != DiscordNative.USER_STATUS_INVISIBLE;
-        }
-    }
 
     public enum Phase { NOT_STARTED, LOADING, WAITING_FOR_APPROVAL, EXCHANGING, CONNECTING, READY, FAILED }
 
@@ -56,8 +53,17 @@ public final class DiscordSession {
     private volatile Phase phase = Phase.NOT_STARTED;
     private volatile String detail = "";
     private volatile String selfName = "";
-    private volatile List<Friend> friends = List.of();
-    private Consumer<DiscordSession> onChange = s -> {};
+
+    /** Goes up with every sign-in and sign-out, so an answer that belongs to an earlier one is ignored. */
+    private int attempt;
+    /** Whether the SDK's connection is up. Discord can report "ready" more than once for the same connection. */
+    private boolean live;
+    private long liveSince;
+    /** Whether the SDK has been given a sign-in since the player last signed out. */
+    private boolean hasToken;
+    private final Backoff backoff = new Backoff();
+    /** When to try again after losing the connection, or 0. */
+    private long retryAt;
 
     // Strong references: JNA callbacks must not be garbage-collected while the SDK holds them.
     private final List<Object> keepAlive = new ArrayList<>();
@@ -69,10 +75,13 @@ public final class DiscordSession {
     }
 
     public Phase phase() { return phase; }
-    public String detail() { return detail; }
+    /** What's happening, for the player, with the time to the next try when there is one. */
+    public String detail() {
+        if (phase != Phase.FAILED || retryAt == 0) return detail;
+        long seconds = Math.max(1, (retryAt - System.currentTimeMillis() + 999) / 1000);
+        return detail + " " + text("retry_in", seconds);
+    }
     public String selfName() { return selfName; }
-    public List<Friend> friends() { return friends; }
-    public void setOnChange(Consumer<DiscordSession> listener) { onChange = listener == null ? s -> {} : listener; }
 
     /** Call every client tick. Cheap when nothing is running. */
     public void tick() {
@@ -80,13 +89,20 @@ public final class DiscordSession {
         try {
             lib.Discord_RunCallbacks();
         } catch (Throwable t) {
-            fail("Discord callbacks failed: " + t.getClass().getSimpleName(), t);
+            fail(text("error", t.getClass().getSimpleName()), t);
+        }
+        if (retryAt != 0 && phase == Phase.FAILED && System.currentTimeMillis() >= retryAt) {
+            retryAt = 0;
+            silent = true;
+            begin();
         }
     }
 
     /** Starts (or restarts) sign-in because the player asked: may show Discord's approval prompt. */
     public void start() {
         silent = false;
+        retryAt = 0;
+        backoff.reset();
         begin();
     }
 
@@ -96,7 +112,8 @@ public final class DiscordSession {
             return;
         }
         try {
-            set(Phase.LOADING, "Loading the Discord SDK…");
+            attempt++;
+            set(Phase.LOADING, text("loading"));
             if (lib == null) lib = load();
             if (client == null) {
                 client = Handles.newHandle();
@@ -105,12 +122,23 @@ public final class DiscordSession {
                 addLogCallback();
                 addStatusCallback();
                 Social.get().attach(lib, client); // before Connect, so a join from a Discord invite isn't missed
-            } else if (lib.Discord_Client_GetStatus(client) == DiscordNative.STATUS_READY) {
-                readFriends();
-                return;
+            } else {
+                int status = lib.Discord_Client_GetStatus(client);
+                if (status == DiscordNative.STATUS_READY) {
+                    connected();
+                    return;
+                }
+                if (connecting(status)) { // the SDK is already on it: a second Connect would only get in the way
+                    set(Phase.CONNECTING, text("connecting"));
+                    return;
+                }
             }
             Optional<String> saved = tokenStore.load();
             if (saved.isPresent()) refresh(saved.get());
+            else if (silent && hasToken) { // it couldn't be saved, but this connection's sign-in may still be good
+                set(Phase.CONNECTING, text("connecting"));
+                lib.Discord_Client_Connect(client);
+            } else if (silent) set(Phase.NOT_STARTED, text("expired"));
             else authorize();
         } catch (Throwable t) {
             fail(describeLoadError(t), t);
@@ -136,14 +164,17 @@ public final class DiscordSession {
     /** Forgets the saved sign-in and disconnects. */
     public void signOut() {
         tokenStore.delete();
+        attempt++;
+        retryAt = 0;
+        live = false;
+        hasToken = false;
+        set(Phase.NOT_STARTED, text("signed_out_detail")); // first, so the disconnect below isn't taken for a lost connection
         try {
             if (lib != null && client != null) lib.Discord_Client_Disconnect(client);
         } catch (Throwable t) {
             LOG.debug("Disconnect failed", t);
         }
-        friends = List.of();
         selfName = "";
-        set(Phase.NOT_STARTED, "Signed out. Your saved Discord sign-in was removed.");
     }
 
     public boolean hasSavedSignIn() {
@@ -198,10 +229,10 @@ public final class DiscordSession {
 
     private static String describeLoadError(Throwable t) {
         if (t instanceof UnsatisfiedLinkError) {
-            return "Couldn't load Discord's library (discord_partner_sdk). Put it in <instance>/minecraft/chainlink/natives/.";
+            return text("no_library");
         }
-        if (t instanceof NoClassDefFoundError) return "JNA isn't available to mods in this setup.";
-        return "Discord SDK error: " + t.getClass().getSimpleName();
+        if (t instanceof NoClassDefFoundError) return text("no_jna");
+        return text("error", t.getClass().getSimpleName());
     }
 
     // ---- callbacks we register once ----
@@ -227,30 +258,70 @@ public final class DiscordSession {
     private void addStatusCallback() {
         DiscordNative.StatusChangedCallback cb = (status, error, errorDetail, userData) -> {
             try {
+                if (phase == Phase.NOT_STARTED) return; // signed out: whatever the old connection does is over
                 if (status == DiscordNative.STATUS_READY) {
-                    readFriends();
-                } else if (status == DiscordNative.STATUS_DISCONNECTED && error != 0) {
+                    connected();
+                    return;
+                }
+                if (live) backoff.connectionLasted(System.currentTimeMillis() - liveSince);
+                live = false;
+                if (status == DiscordNative.STATUS_DISCONNECTED) {
+                    // While a sign-in is being approved or exchanged there's no connection to lose yet.
+                    if (phase != Phase.READY && phase != Phase.CONNECTING) return;
                     DiscordNative.DString s = new DiscordNative.DString();
                     lib.Discord_Client_ErrorToString(error, s);
                     s.read();
-                    fail("Disconnected from Discord: " + Handles.take(lib, s) + " (" + errorDetail + ")", null);
-                } else if (phase != Phase.READY && phase != Phase.FAILED) {
-                    DiscordNative.DString s = new DiscordNative.DString();
-                    lib.Discord_Client_StatusToString(status, s);
-                    s.read();
-                    set(Phase.CONNECTING, "Discord: " + Handles.take(lib, s));
+                    LOG.info("Disconnected from Discord: {} ({})", Handles.take(lib, s), errorDetail);
+                    lost(text("lost"));
+                } else if (connecting(status) && phase == Phase.FAILED) {
+                    set(Phase.CONNECTING, text("connecting"));
                 }
+                // Anything else is the SDK moving along, or reconnecting by itself while the phase stays READY.
             } catch (Throwable t) {
-                fail("Status callback failed", t);
+                fail(text("error", t.getClass().getSimpleName()), t);
             }
         };
         keepAlive.add(cb);
         lib.Discord_Client_SetStatusChangedCallback(client, cb, NO_FREE, Pointer.NULL);
     }
 
+    private static boolean connecting(int status) {
+        return status == DiscordNative.STATUS_CONNECTING || status == DiscordNative.STATUS_CONNECTED
+                || status == DiscordNative.STATUS_RECONNECTING || status == DiscordNative.STATUS_HTTP_WAIT;
+    }
+
+    /** The connection is up. Does its work once per connection, however often Discord says so. */
+    private void connected() {
+        if (live && phase == Phase.READY) return;
+        live = true;
+        liveSince = System.currentTimeMillis();
+        retryAt = 0;
+        Memory self = Handles.newHandle();
+        if (lib.Discord_Client_GetCurrentUserV2(client, self) != 0) {
+            try {
+                selfName = displayName(self);
+            } finally {
+                lib.Discord_UserHandle_Drop(self);
+            }
+        }
+        set(Phase.READY, "");
+        Social.get().onReady(lib, client);
+        LOG.info("Connected to Discord");
+    }
+
+    /** The connection dropped or couldn't be made, but the sign-in is still good: try again in a while. */
+    private void lost(String message) {
+        live = false;
+        long delay = backoff.nextDelayMs();
+        retryAt = System.currentTimeMillis() + delay;
+        LOG.info("No connection to Discord; trying again in {} s", delay / 1000);
+        set(Phase.FAILED, message);
+    }
+
     // ---- sign-in chain: Authorize -> GetToken -> UpdateToken -> Connect ----
 
     private void authorize() {
+        int mine = attempt;
         Memory verifier = Handles.newHandle();
         lib.Discord_Client_CreateAuthorizationCodeVerifier(client, verifier);
         Memory challenge = Handles.newHandle();
@@ -278,19 +349,20 @@ public final class DiscordSession {
                 codeText = Handles.take(lib, code);
                 redirect = Handles.take(lib, redirectUri);
                 String error = resultError(result);
+                if (mine != attempt) return;
                 if (error != null) {
-                    fail("Sign-in was cancelled or failed: " + error, null);
+                    fail(text("sign_in_failed", error), null);
                     return;
                 }
                 exchange(codeText, verifierText, redirect);
             } catch (Throwable t) {
-                fail("Sign-in callback failed", t);
+                fail(text("error", t.getClass().getSimpleName()), t);
             } finally {
                 codeText = null;
             }
         };
         keepAlive.add(cb);
-        set(Phase.WAITING_FOR_APPROVAL, "Approve Chain Link in Discord (or in your browser if Discord is closed).");
+        set(Phase.WAITING_FOR_APPROVAL, text("approve"));
         lib.Discord_Client_Authorize(client, args, cb, NO_FREE, Pointer.NULL);
         lib.Discord_AuthorizationArgs_Drop(args);
         lib.Discord_AuthorizationCodeChallenge_Drop(challenge);
@@ -298,7 +370,7 @@ public final class DiscordSession {
     }
 
     private void exchange(String code, String verifier, String redirectUri) {
-        set(Phase.EXCHANGING, "Finishing sign-in…");
+        set(Phase.EXCHANGING, text("finishing"));
         DiscordNative.TokenExchangeCallback cb = tokenCallback(false);
         keepAlive.add(cb);
         lib.Discord_Client_GetToken(client, APPLICATION_ID, Handles.in(code), Handles.in(verifier),
@@ -307,7 +379,7 @@ public final class DiscordSession {
 
     /** Uses a saved refresh token to get a fresh access token without asking the player. */
     private void refresh(String refreshToken) {
-        set(Phase.CONNECTING, "Reconnecting with your saved sign-in…");
+        set(Phase.CONNECTING, text("connecting"));
         DiscordNative.TokenExchangeCallback cb = tokenCallback(true);
         keepAlive.add(cb);
         lib.Discord_Client_RefreshToken(client, APPLICATION_ID, Handles.in(refreshToken), cb, NO_FREE, Pointer.NULL);
@@ -318,6 +390,7 @@ public final class DiscordSession {
      * password store and connects with the access token.
      */
     private DiscordNative.TokenExchangeCallback tokenCallback(boolean isSilentRefresh) {
+        int mine = attempt;
         return (result, accessToken, refreshToken, tokenType, expiresIn, scopes, userData) -> {
             String access = null;
             String refresh = null;
@@ -325,20 +398,26 @@ public final class DiscordSession {
                 access = Handles.take(lib, accessToken);
                 refresh = Handles.take(lib, refreshToken);
                 Handles.take(lib, scopes);
+                boolean temporary = temporary(result);
                 String error = resultError(result);
+                if (mine != attempt) return; // signed out, or signing in again, since this was asked
                 if (error != null) {
+                    if (temporary && isSilentRefresh) {
+                        lost(text("unreachable")); // e.g. no internet: the saved sign-in is still good, so keep it
+                        return;
+                    }
                     if (isSilentRefresh) {
                         // Saved sign-in expired or was revoked in Discord: forget it.
                         tokenStore.delete();
                         if (silent) {
                             // At game start: never pop up an approval prompt by surprise.
-                            set(Phase.NOT_STARTED, "Your saved Discord sign-in expired. Sign in again to see friends.");
+                            set(Phase.NOT_STARTED, text("expired"));
                         } else {
                             authorize();
                         }
                         return;
                     }
-                    fail("Token exchange failed: " + error, null);
+                    fail(text("sign_in_failed", error), null);
                     return;
                 }
                 if (!refresh.isEmpty() && !tokenStore.save(refresh) && TokenStore.supported()) {
@@ -346,7 +425,7 @@ public final class DiscordSession {
                 }
                 useToken(access);
             } catch (Throwable t) {
-                fail("Token callback failed", t);
+                fail(text("error", t.getClass().getSimpleName()), t);
             } finally {
                 access = null;
                 refresh = null;
@@ -355,21 +434,47 @@ public final class DiscordSession {
     }
 
     private void useToken(String accessToken) {
+        int mine = attempt;
         DiscordNative.UpdateTokenCallback cb = (result, userData) -> {
             try {
+                boolean temporary = temporary(result);
                 String error = resultError(result);
+                if (mine != attempt) return;
                 if (error != null) {
-                    fail("Discord rejected the sign-in: " + error, null);
+                    if (temporary) lost(text("unreachable"));
+                    else fail(text("sign_in_failed", error), null);
                     return;
                 }
-                set(Phase.CONNECTING, "Connecting to Discord…");
-                lib.Discord_Client_Connect(client);
+                hasToken = true;
+                int status = lib.Discord_Client_GetStatus(client);
+                if (status == DiscordNative.STATUS_READY) {
+                    connected();
+                    return;
+                }
+                set(Phase.CONNECTING, text("connecting"));
+                if (!connecting(status)) lib.Discord_Client_Connect(client); // never connect twice
             } catch (Throwable t) {
-                fail("Connect failed", t);
+                fail(text("error", t.getClass().getSimpleName()), t);
             }
         };
         keepAlive.add(cb);
         lib.Discord_Client_UpdateToken(client, DiscordNative.TOKEN_TYPE_BEARER, Handles.in(accessToken), cb, NO_FREE, Pointer.NULL);
+    }
+
+    /**
+     * Whether a failure says nothing about the sign-in itself (no internet, Discord busy or down), so trying again later
+     * makes sense. Reads the result without dropping it.
+     */
+    private boolean temporary(Pointer result) {
+        if (result == null) return false;
+        try {
+            if (lib.Discord_ClientResult_Successful(result) != 0) return false;
+            if (lib.Discord_ClientResult_Type(result) == DiscordNative.ERROR_TYPE_NETWORK) return true;
+            int http = lib.Discord_ClientResult_Status(result);
+            return http == 429 || http >= 500 || lib.Discord_ClientResult_Retryable(result) != 0;
+        } catch (UnsatisfiedLinkError olderSdk) {
+            return false;
+        }
     }
 
     /** Null when successful, else the SDK's error text. Always drops the result. */
@@ -387,59 +492,9 @@ public final class DiscordSession {
         }
     }
 
-    // ---- friends ----
-
-    private void readFriends() {
-        String me = "";
-        Memory self = Handles.newHandle();
-        if (lib.Discord_Client_GetCurrentUserV2(client, self) != 0) {
-            me = displayName(self);
-            lib.Discord_UserHandle_Drop(self);
-        }
-        DiscordNative.HandleSpan span = new DiscordNative.HandleSpan();
-        lib.Discord_Client_GetRelationships(client, span);
-        span.read();
-        List<Friend> list = new ArrayList<>();
-        long n = span.size.longValue();
-        try {
-            for (long i = 0; i < n; i++) {
-                Memory rel = Handles.copyElement(span.ptr, i);
-                try {
-                    if (lib.Discord_RelationshipHandle_DiscordRelationshipType(rel) != DiscordNative.RELATIONSHIP_FRIEND) continue;
-                    Memory user = Handles.newHandle();
-                    if (lib.Discord_RelationshipHandle_User(rel, user) != 0) {
-                        try {
-                            list.add(new Friend(displayName(user), username(user), lib.Discord_UserHandle_Status(user)));
-                        } finally {
-                            lib.Discord_UserHandle_Drop(user);
-                        }
-                    }
-                } finally {
-                    lib.Discord_RelationshipHandle_Drop(rel);
-                }
-            }
-        } finally {
-            if (span.ptr != null) lib.Discord_Free(span.ptr);
-        }
-        list.sort(Comparator.comparing((Friend f) -> !f.online()).thenComparing(f -> f.name().toLowerCase(Locale.ROOT)));
-        friends = List.copyOf(list);
-        selfName = me;
-        long online = list.stream().filter(Friend::online).count();
-        set(Phase.READY, "Signed in. " + list.size() + " friends, " + online + " online.");
-        Social.get().onReady(lib, client);
-        LOG.info("Discord test signed in: {} friends, {} online", list.size(), online); // counts only, no names
-    }
-
     private String displayName(Memory user) {
         DiscordNative.DString s = new DiscordNative.DString();
         lib.Discord_UserHandle_DisplayName(user, s);
-        s.read();
-        return Handles.take(lib, s);
-    }
-
-    private String username(Memory user) {
-        DiscordNative.DString s = new DiscordNative.DString();
-        lib.Discord_UserHandle_Username(user, s);
         s.read();
         return Handles.take(lib, s);
     }
@@ -449,14 +504,16 @@ public final class DiscordSession {
     private void set(Phase p, String text) {
         phase = p;
         detail = text;
-        try {
-            onChange.accept(this);
-        } catch (Throwable ignored) {
-        }
     }
 
+    private static String text(String key, Object... args) {
+        return Component.translatable("chainlink.discord." + key, args).getString();
+    }
+
+    /** Something trying again won't fix by itself. The player can still press the button. */
     private void fail(String message, Throwable t) {
-        if (t != null) LOG.warn("Discord test: {}", message, t); else LOG.warn("Discord test: {}", message);
+        retryAt = 0;
+        if (t != null) LOG.warn("Discord: {}", message, t); else LOG.warn("Discord: {}", message);
         set(Phase.FAILED, message);
     }
 }

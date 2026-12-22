@@ -53,12 +53,15 @@ public final class Social {
     private boolean callbacksRegistered;
 
     private final InviteBook<Memory> invites = new InviteBook<>(this::dropInvite);
-    /** Minecraft names the host typed for friends without Chain Link. Memory only, this session only. */
-    private final Map<Long, String> typedNames = new HashMap<>();
+    /** Minecraft names the host typed for friends without Chain Link, saved on this computer. */
+    private dev.chainlink.core.social.KnownNames typedNames;
     /** Friends seen running Chain Link since the game started. Memory only. */
     private final java.util.Set<Long> seenWithChainLink = new java.util.HashSet<>();
-    /** Friends Discord told us are already Chain Link friends, though its local list hadn't caught up. In memory only. */
-    private final java.util.Set<Long> knownLinked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /**
+     * Friends whose Chain Link friend request Discord answered with "already friends". Discord keeps listing that
+     * request as waiting, so this is saved on this computer; otherwise it would be back at every start.
+     */
+    private dev.chainlink.core.social.IdSet answeredRequests;
     /** Friends' Minecraft names seen in their Discord status, saved on this computer for their heads when offline. */
     private dev.chainlink.core.social.KnownNames knownNames;
     /** The signed-in Discord user's id, or 0 until known. */
@@ -144,10 +147,43 @@ public final class Social {
     }
 
     private static java.nio.file.Path knownNamesFile() {
-        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("chainlink-heads.properties");
+        return configFile("chainlink-heads.properties");
+    }
+
+    private dev.chainlink.core.social.KnownNames typedNames() {
+        if (typedNames == null) typedNames = dev.chainlink.core.social.KnownNames.load(configFile("chainlink-typed-names.properties"));
+        return typedNames;
+    }
+
+    private void saveTypedNames() {
+        try {
+            typedNames().save(configFile("chainlink-typed-names.properties"),
+                    "Chain Link: Minecraft names you typed for friends without Chain Link, by Discord id.");
+        } catch (Throwable t) {
+            LOG.warn("Couldn't save a typed Minecraft name: {}", t.toString());
+        }
+    }
+
+    private dev.chainlink.core.social.IdSet answeredRequests() {
+        if (answeredRequests == null) answeredRequests = dev.chainlink.core.social.IdSet.load(configFile("chainlink-answered-requests.txt"));
+        return answeredRequests;
+    }
+
+    private void saveAnsweredRequests() {
+        try {
+            answeredRequests().save(configFile("chainlink-answered-requests.txt"));
+        } catch (Throwable t) {
+            LOG.warn("Couldn't save an answered friend request: {}", t.toString());
+        }
+    }
+
+    private static java.nio.file.Path configFile(String name) {
+        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve(name);
     }
 
     private void rememberName(long discordId, String minecraftName) {
+        // Their own Chain Link knows better than what was typed for them.
+        if (typedNames().forget(discordId)) saveTypedNames();
         try {
             if (knownNames().remember(discordId, minecraftName)) knownNames().save(knownNamesFile());
         } catch (Throwable t) {
@@ -331,7 +367,7 @@ public final class Social {
         for (InviteBook.Invite<Memory> invite : invites.all()) {
             long id = invite.senderId();
             Optional<FriendView.Friend> host = friend(id);
-            String name = host.map(FriendView.Friend::displayName).or(() -> displayName(id)).orElse("A friend");
+            String name = host.map(FriendView.Friend::displayName).or(() -> displayName(id)).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString());
             out.add(new OpenWorld(id, name, hostPlayers.getOrDefault(id, 0)));
         }
         return out;
@@ -394,8 +430,9 @@ public final class Social {
                     try {
                         long id = lib.Discord_RelationshipHandle_Id(rel);
                         FriendView.Link link = linkOf(lib.Discord_RelationshipHandle_GameRelationshipType(rel));
-                        if (link == FriendView.Link.FRIEND) knownLinked.remove(id); // Discord's list caught up
-                        else if (knownLinked.contains(id)) link = FriendView.Link.FRIEND;
+                        if (link == FriendView.Link.FRIEND) { // Discord's list caught up
+                            if (answeredRequests().remove(id)) saveAnsweredRequests();
+                        } else if (answeredRequests().contains(id)) link = FriendView.Link.FRIEND;
                         out.add(friendFrom(user, link));
                     } finally {
                         lib.Discord_UserHandle_Drop(user);
@@ -441,7 +478,7 @@ public final class Social {
             }
         }
         if (mcName.isPresent()) rememberName(id, mcName.get());
-        if (mcName.isEmpty() && typedNames.containsKey(id)) mcName = Optional.of(typedNames.get(id));
+        if (mcName.isEmpty()) mcName = typedNames().get(id);
         if (mcName.isEmpty()) mcName = knownNames().get(id); // offline, or not in Minecraft right now
         return new FriendView.Friend(id, name, online, where, mcName, invites.from(id).isPresent(), link);
     }
@@ -484,7 +521,7 @@ public final class Social {
             return me == null ? Optional.empty() : Optional.of(me.getName());
         }
         return friend(discordId).flatMap(FriendView.Friend::minecraftName)
-                .or(() -> typedNames.containsKey(discordId) ? Optional.of(typedNames.get(discordId)) : Optional.empty())
+                .or(() -> typedNames().get(discordId))
                 .or(() -> knownNames().get(discordId));
     }
 
@@ -510,11 +547,16 @@ public final class Social {
         return Optional.ofNullable(nicknames.get(minecraftName.toLowerCase(java.util.Locale.ROOT)));
     }
 
-    /** The host typed a friend's Minecraft name (for friends without Chain Link). Kept in memory only. */
+    /** The Minecraft name the host typed for this friend, if that's where their name comes from. */
+    public Optional<String> typedName(long discordId) {
+        return typedNames().get(discordId);
+    }
+
+    /** The host typed a friend's Minecraft name (for friends without Chain Link). Saved until it's changed. */
     public Optional<String> setTypedName(long discordId, String raw) {
         String name = SafetyCheck.normaliseMinecraftName(raw);
         if (name == null) return Optional.empty();
-        typedNames.put(discordId, name);
+        if (typedNames().remember(discordId, name)) saveTypedNames();
         cachedAt = 0;
         return Optional.of(name);
     }
@@ -539,7 +581,7 @@ public final class Social {
                 if (outcome == LinkResult.ALREADY_FRIENDS) {
                     // Discord says the friendship exists, but its local list still shows "Add friend". Trust Discord.
                     LOG.info("Already Chain Link friends with this user; updating the list");
-                    knownLinked.add(discordId);
+                    if (answeredRequests().add(discordId)) saveAnsweredRequests();
                 }
                 cachedAt = 0;
                 done.accept(outcome);
@@ -674,7 +716,7 @@ public final class Social {
         else invites.update(sender, party, valid, System.currentTimeMillis(), handle);
         cachedAt = 0;
         if (isNew) {
-            String who = displayName(sender).orElse("A friend");
+            String who = displayName(sender).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString());
             dev.chainlink.ui.OreToast.invite(sender, who);
         }
     }
@@ -738,7 +780,8 @@ public final class Social {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
-        String title = hostName.map(n -> n + "'s world").orElse("Friend's world");
+        String title = Component.translatable("chainlink.mp.world",
+                hostName.orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString())).getString();
         Runnable connect = () -> connect(address.get(), title);
         if (mc.level == null) {
             connect.run();

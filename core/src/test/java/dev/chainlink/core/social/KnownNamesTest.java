@@ -54,4 +54,15 @@ class KnownNamesTest {
         assertEquals(Optional.empty(), back.get(7L));
         assertEquals(Optional.of("Good_Name"), back.get(8L));
     }
+
+    @Test
+    void forgetsANameForGood() throws Exception {
+        Path f = dir.resolve("typed.properties");
+        KnownNames names = KnownNames.load(f);
+        names.remember(5L, "Stve");
+        assertTrue(names.forget(5L));
+        assertFalse(names.forget(5L));
+        names.save(f, "typed names");
+        assertEquals(Optional.empty(), KnownNames.load(f).get(5L));
+    }
 }

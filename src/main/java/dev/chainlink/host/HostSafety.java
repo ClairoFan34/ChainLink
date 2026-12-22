@@ -177,7 +177,8 @@ public final class HostSafety {
             GameProfile host = Minecraft.getInstance().getGameProfile();
             for (ServerPlayer p : new ArrayList<>(s.getPlayerList().getPlayers())) {
                 if (host != null && p.getUUID().equals(host.getId())) continue;
-                p.connection.disconnect(Component.literal("The host closed this world to friends."));
+                p.connection.disconnect(Component.translatableWithFallback(
+                        "chainlink.host.closed_disconnect", "The host closed this world to friends."));
             }
         }));
     }

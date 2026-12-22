@@ -90,7 +90,7 @@ public final class AllowListScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
-        String world = HostSafety.server().map(srv -> srv.getWorldData().getLevelName()).orElse("this world");
+        String world = HostSafety.server().map(srv -> srv.getWorldData().getLevelName()).orElseGet(() -> Component.translatable("chainlink.host.your_world").getString());
         g.drawCenteredString(font, Component.translatable("chainlink.allow.subtitle", world), width / 2, 22, 0xAAAAAA);
         List<HostSafety.Allowed> rows = HostSafety.allowed();
         int left = width / 2 - 150;

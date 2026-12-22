@@ -30,6 +30,11 @@ public final class FriendsScreen extends Screen {
     private static final int NAV = 22, ROW = 28, HEADER = 14, PAD = 8;
     /** Friends invited while this game runs, so rows can say "Invited". Memory only. */
     static final Set<Long> INVITED = new HashSet<>();
+
+    /** The world closed to friends: everyone can be invited again once it reopens. */
+    public static void forgetInvited() {
+        INVITED.clear();
+    }
     /** Whether the list shows friends without Chain Link. Kept while the game runs so reopening keeps the choice. */
     private static boolean showOthers;
 
@@ -137,7 +142,8 @@ public final class FriendsScreen extends Screen {
             }
         }
         boolean busy = s.phase() != DiscordSession.Phase.NOT_STARTED && s.phase() != DiscordSession.Phase.FAILED;
-        button(g, mx, my, x + 12, cy + 8, 140, 20, Component.translatable("chainlink.friends.signin"), Ore.Style.GREEN,
+        button(g, mx, my, x + 12, cy + 8, 140, 20, Component.translatable(s.phase() == DiscordSession.Phase.FAILED
+                        ? "chainlink.host.retry" : "chainlink.friends.signin"), Ore.Style.GREEN,
                 !busy, () -> DiscordSession.get().start());
     }
 
@@ -206,7 +212,10 @@ public final class FriendsScreen extends Screen {
         // Text gets all the room left of the buttons this row actually shows, so wider windows show more of it.
         boolean hasMain = f.hasInvite() || (hosting && INVITED.contains(f.discordId()))
                 || (hosting && f.minecraftName().isPresent()) || needName;
-        boolean hasLink = f.link() == FriendView.Link.REQUEST_RECEIVED || f.link() == FriendView.Link.REQUEST_SENT;
+        boolean request = f.link() == FriendView.Link.REQUEST_RECEIVED;
+        // A name the host typed can be corrected; one from the friend's own Chain Link is right already.
+        boolean canRename = hosting && !request && Social.get().typedName(f.discordId()).isPresent();
+        boolean hasLink = request || canRename;
         int textRight = (hasLink ? lx : hasMain ? bx : x + w - 4) - 6;
 
         Component tag = null;
@@ -232,10 +241,11 @@ public final class FriendsScreen extends Screen {
         switch (f.link()) {
             case REQUEST_RECEIVED -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.accept"),
                     Ore.Style.GREEN, true, () -> link(f, true));
-            case REQUEST_SENT -> button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.link.sent"),
-                    Ore.Style.DARK, false, () -> {});
-            case NONE, FRIEND -> { }
+            // A request we sent before "Add friend" was removed can't be answered either, so it isn't shown.
+            case REQUEST_SENT, NONE, FRIEND -> { }
         }
+        if (canRename) button(g, mx, my, lx, by, 86, bh, Component.translatable("chainlink.friends.change_name"),
+                Ore.Style.LIGHT, true, () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
         if (f.hasInvite()) {
             button(g, mx, my, bx, by, bw, bh, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN, true,
                     () -> Social.get().accept(f.discordId()));
@@ -285,7 +295,8 @@ public final class FriendsScreen extends Screen {
             cy += 14;
             boolean open = ChainLinkClient.LINK.current().isOpen();
             List<SafetyCheck.Warning> warnings = HostSafety.warnings();
-            Component line = !server.isPublished() ? Component.translatable("chainlink.world.closed")
+            boolean closed = !server.isPublished() || OpenToFriendsScreen.closedToFriends();
+            Component line = closed ? Component.translatable("chainlink.world.closed")
                     : !open ? Component.translatable("chainlink.world.waiting")
                     : warnings.isEmpty() ? Component.translatable("chainlink.world.open", server.getPlayerCount())
                     : Component.translatable("chainlink.short." + warnings.get(0).name().toLowerCase(Locale.ROOT));
@@ -294,7 +305,7 @@ public final class FriendsScreen extends Screen {
                 cy += 10;
             }
             int by = y + h - 26;
-            if (!server.isPublished()) {
+            if (closed) {
                 button(g, mx, my, x + 8, by, side - 16, 20, Component.translatable("chainlink.world.open_button"), Ore.Style.GREEN,
                         true, () -> minecraft.setScreen(new OpenToFriendsScreen(parent)));
             } else {
@@ -324,7 +335,7 @@ public final class FriendsScreen extends Screen {
             g.drawString(font, Component.translatable("chainlink.friends.no_invites"), x + 8, ry + 4, 0xFF8A8C90, false);
         }
         for (InviteBook.Invite<Memory> inv : invites) {
-            String from = Social.get().displayName(inv.senderId()).orElse("Friend");
+            String from = Social.get().displayName(inv.senderId()).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString());
             Ore.avatar(g, font, x + 8, ry, 18, from, Social.get().minecraftName(inv.senderId()), false);
             g.drawString(font, Ore.fit(font, from, side - 32 - 50), x + 30, ry + 5, Ore.WHITE, false);
             button(g, mx, my, x + side - 50, ry, 42, 18, Component.translatable("chainlink.friends.join"), Ore.Style.GREEN,
