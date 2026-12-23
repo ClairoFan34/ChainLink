@@ -1,9 +1,13 @@
 name: Build jar
 
-# Builds the mod on macOS and Windows for every push and pull request, and keeps the jar as a
-# workflow artifact (not a release). Download it from the run's Summary page, under Artifacts.
+# Builds the mod on macOS and Windows and keeps the jar as a workflow artifact (not a release).
+# Download it from the run's Summary page, under Artifacts.
+# A pull request into any branch builds through pull_request. Pushes only build on main and tags,
+# so that a commit on a pull request's branch isn't built twice.
 on:
   push:
+    branches: [main]
+    tags: ['**']
   pull_request:
   workflow_dispatch:
 
