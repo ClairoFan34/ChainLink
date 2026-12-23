@@ -1,0 +1,616 @@
+package dev.chainlink.sync;
+
+import dev.chainlink.core.drive.DriveClient;
+import dev.chainlink.core.drive.DriveClient.DriveFile;
+import dev.chainlink.core.drive.DriveClient.DriveFileId;
+import dev.chainlink.core.drive.DriveException;
+import dev.chainlink.core.drive.DriveException.Kind;
+import dev.chainlink.core.drive.SyncRecord;
+import dev.chainlink.core.drive.SyncRecord.Plan;
+import dev.chainlink.core.drive.SyncRecord.Step;
+import dev.chainlink.core.mods.ModCheck;
+import dev.chainlink.core.mods.ModSet;
+import dev.chainlink.core.world.WorldStore;
+import dev.chainlink.core.world.WorldSwap;
+import dev.chainlink.core.world.WorldVersion;
+import dev.chainlink.core.world.WorldZip;
+import dev.chainlink.mods.LocalMods;
+import dev.chainlink.settings.ChainLinkSettings;
+import dev.chainlink.shared.WorldCopies;
+import dev.chainlink.ui.OreToast;
+import dev.chainlink.ui.SyncUploadScreen;
+import net.minecraft.FileUtil;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.fml.loading.FMLPaths;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
+
+/**
+ * Keeps the player's own worlds the same on their computers, through one zip per world in their Google Drive. A world is
+ * uploaded after it closes, and before it opens Chain Link looks for a newer version. Nothing is ever merged or quietly
+ * replaced: when a world was played on two computers, the player chooses and the other version stays as a backup.
+ *
+ * <p>Whether a world is synced is written in its own folder ({@code <world>/chainlink/sync.txt}). All file and network
+ * work runs on one worker thread, so two jobs never touch a world at once.
+ */
+public final class WorldSync {
+    private static final Logger LOG = LoggerFactory.getLogger("chainlink/sync");
+    private static final int STILL_OPEN_EVERY = 5 * 60; // seconds
+    /** Chain Link's files that go along, so sharing with friends continues from the other computer. */
+    private static final List<String> OURS = List.of("shared.json", "allowed.json");
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "Chain Link world sync");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Something going on with one world, for the screens. */
+    public static final class Job {
+        public final Path world;
+        public final boolean upload;
+        private volatile int percent;
+        private volatile boolean finished, cancelled;
+        private volatile Problem problem;
+
+        private Job(Path world, boolean upload) {
+            this.world = world;
+            this.upload = upload;
+        }
+
+        public int percent() {
+            return percent;
+        }
+
+        public boolean finished() {
+            return finished;
+        }
+
+        /** Null when it worked, or isn't finished. */
+        public Problem problem() {
+            return problem;
+        }
+
+        /** Stops it. The versions in Drive and on this computer stay as they were. */
+        public void cancel() {
+            cancelled = true;
+        }
+    }
+
+    public enum Problem {
+        OFFLINE, SIGNED_OUT, NOT_ALLOWED, FULL, MISSING, OTHER,
+        /** Played on two computers: the player has to choose when they open it. */
+        CHOOSE;
+
+        static Problem of(Throwable t) {
+            return t instanceof DriveException d ? valueOf(d.kind().name()) : OTHER;
+        }
+
+        public static Problem of(Kind k) {
+            return valueOf(k.name());
+        }
+
+        public Component text() {
+            return Component.translatable("chainlink.sync.problem." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** One row of the list. {@code folder} is null for a world that is only in Drive, {@code file} for one that isn't. */
+    public record World(Path folder, String name, SyncRecord record, DriveFile file) {}
+
+    public record Found(List<World> worlds, Problem problem) {}
+
+    private static final Map<Path, Job> JOBS = new ConcurrentHashMap<>();
+    /** The world that just closed, to show its upload once the menu is back. Any thread. */
+    private static volatile Job justClosed;
+    private static volatile Path open;
+    private static volatile String openFile = "";
+    private static boolean started; // client thread
+    private static int seconds; // client thread
+    private static String computerId; // worker
+
+    private WorldSync() {}
+
+    // ---- places ----
+
+    private static Path saves() {
+        return Minecraft.getInstance().getLevelSource().getBaseDir();
+    }
+
+    private static Path work() {
+        return FMLPaths.GAMEDIR.get().resolve("chainlink-worlds");
+    }
+
+    private static Path key(Path world) {
+        return world.toAbsolutePath().normalize();
+    }
+
+    private static Path recordFile(Path world) {
+        return world.resolve("chainlink").resolve("sync.txt");
+    }
+
+    /** Empty when the world isn't synced. */
+    public static Optional<SyncRecord> record(Path world) {
+        try {
+            Path f = recordFile(world);
+            if (!Files.isRegularFile(f)) return Optional.empty();
+            return Optional.of(SyncRecord.decode(Files.readString(f, StandardCharsets.UTF_8)));
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.warn("Couldn't read how {} is synced: {}", world.getFileName(), e.toString());
+            return Optional.empty();
+        }
+    }
+
+    private static void write(Path world, SyncRecord r) throws IOException {
+        note(world, "sync.txt", r.encode());
+    }
+
+    private static void note(Path world, String name, String text) throws IOException {
+        Path f = world.resolve("chainlink").resolve(name);
+        Files.createDirectories(f.getParent());
+        Path tmp = f.resolveSibling(name + ".tmp");
+        Files.writeString(tmp, text, StandardCharsets.UTF_8);
+        Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static String nameOf(Path world) {
+        try {
+            String name = NbtIo.readCompressed(world.resolve("level.dat"), NbtAccounter.unlimitedHeap())
+                    .getCompound("Data").getString("LevelName");
+            if (!name.isBlank()) return name;
+        } catch (IOException | RuntimeException e) {
+            LOG.debug("No name in {}", world.getFileName());
+        }
+        return world.getFileName().toString();
+    }
+
+    /** Tells the player's computers apart. Copying the game folder to another computer doesn't make them the same. */
+    private static String computer() throws IOException {
+        if (computerId == null) {
+            Path f = work().resolve("computer.txt");
+            if (!Files.isRegularFile(f)) {
+                Files.createDirectories(f.getParent());
+                Files.writeString(f, UUID.randomUUID().toString().substring(0, 18));
+            }
+            computerId = Files.readString(f).strip() + "@" + Integer.toHexString(computerName().hashCode());
+        }
+        return computerId;
+    }
+
+    private static String computerName() {
+        String name;
+        try {
+            name = InetAddress.getLocalHost().getHostName().replaceFirst("\\.local$", "");
+        } catch (IOException e) {
+            name = System.getProperty("os.name", "?");
+        }
+        while (name.getBytes(StandardCharsets.UTF_8).length > 60) name = name.substring(0, name.length() - 1);
+        return name;
+    }
+
+    // ---- the game ----
+
+    /** Every second from the client tick. */
+    public static void tick() {
+        if (!GoogleAccount.available()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (!started) {
+            if (!(mc.screen instanceof TitleScreen)) return;
+            started = true;
+            Path saves = saves();
+            WORKER.execute(() -> start(saves));
+        }
+        Job closed = justClosed;
+        if (closed != null && mc.level == null && mc.screen instanceof TitleScreen) {
+            justClosed = null;
+            if (!closed.finished() || closed.problem() != null) mc.setScreen(new SyncUploadScreen(mc.screen, closed));
+        }
+        if (++seconds % STILL_OPEN_EVERY == 0 && open != null) WORKER.execute(WorldSync::sayOpen);
+    }
+
+    private static void start(Path saves) {
+        try {
+            WorldSwap.recover(saves);
+            Path tmp = work().resolve("sync-tmp");
+            WorldSwap.delete(tmp);
+        } catch (IOException e) {
+            LOG.warn("Couldn't tidy up after the last sync: {}", e.toString());
+        }
+        GoogleAccount.load();
+        GoogleAccount.readAddress();
+        if (!GoogleAccount.signedIn()) return;
+        // Worlds whose upload didn't happen last time, because the game was closed or crashed.
+        try {
+            for (Path world : worldFolders(saves)) if (record(world).filter(SyncRecord::changed).isPresent()) upload(world);
+        } catch (IOException e) {
+            LOG.warn("Couldn't look for worlds to upload: {}", e.toString());
+        }
+    }
+
+    public static void onServerStarted(MinecraftServer server) {
+        open = null;
+        if (!GoogleAccount.available() || !(server instanceof IntegratedServer)) return;
+        try {
+            Path world = key(server.getWorldPath(LevelResource.ROOT));
+            Job job = JOBS.get(world);
+            if (job != null) job.cancel();
+            Optional<SyncRecord> r = record(world);
+            if (r.isEmpty()) return;
+            write(world, r.get().opened()); // from now on this computer has something Drive doesn't
+            note(world, "mods.txt", LocalMods.get().encode());
+            openFile = r.get().fileId();
+            open = world;
+            WORKER.execute(WorldSync::sayOpen);
+        } catch (Throwable t) {
+            LOG.error("Couldn't note that this world is being played", t);
+        }
+    }
+
+    /** The world is saved and closed. */
+    public static void onServerStopped(MinecraftServer server) {
+        if (!GoogleAccount.available() || !(server instanceof IntegratedServer)) return;
+        open = null;
+        Path world = key(server.getWorldPath(LevelResource.ROOT));
+        if (record(world).isPresent()) justClosed = upload(world);
+    }
+
+    /** Leaves a note in Drive for the player's other computers. */
+    private static void sayOpen() {
+        String file = openFile;
+        if (open == null || file.isEmpty() || !GoogleAccount.signedIn()) return;
+        try {
+            GoogleAccount.drive().note(new DriveFileId(file), Map.of(SyncRecord.OPEN_BY, computer(),
+                    SyncRecord.OPEN_NAME, computerName(), SyncRecord.OPEN_AT, Long.toString(System.currentTimeMillis())));
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.info("Couldn't note in Drive that this world is open: {}", e.getMessage());
+        }
+    }
+
+    // ---- jobs ----
+
+    public static Job job(Path world) {
+        return JOBS.get(key(world));
+    }
+
+    public static boolean isOpen(Path world) {
+        return key(world).equals(open);
+    }
+
+    private interface Work {
+        void run(Job job) throws Exception;
+    }
+
+    private static Job run(Path world, boolean upload, Work work) {
+        Job job = new Job(key(world), upload);
+        Job before = JOBS.put(job.world, job);
+        if (before != null) before.cancel();
+        WORKER.execute(() -> {
+            try {
+                if (!job.cancelled) work.run(job);
+            } catch (Throwable t) {
+                if (!job.cancelled) {
+                    job.problem = job.problem == null ? Problem.of(t) : job.problem;
+                    if (t instanceof DriveException) LOG.warn("Sync of {}: {}", world.getFileName(), t.getMessage());
+                    else LOG.error("Sync of {} failed", world.getFileName(), t);
+                }
+            } finally {
+                job.finished = true;
+                JOBS.remove(job.world, job);
+            }
+        });
+        return job;
+    }
+
+    /** Sends a closed world to Drive, if Drive doesn't have it already. */
+    public static Job upload(Path world) {
+        return run(world, true, WorldSync::upload);
+    }
+
+    private static void upload(Job job) throws IOException {
+        SyncRecord r = record(job.world).orElseThrow(() -> new IOException("Not synced"));
+        DriveClient drive = GoogleAccount.drive();
+        DriveFileId id = null;
+        if (!r.fileId().isEmpty()) {
+            id = new DriveFileId(r.fileId());
+            DriveFile there = drive.get(id);
+            Plan plan = r.plan(there.notes(), computer(), System.currentTimeMillis());
+            if (plan.step() == Step.CHOOSE) {
+                job.problem = Problem.CHOOSE;
+                return;
+            }
+            if (plan.step() == Step.DOWNLOAD) return; // Drive is ahead, and nothing here is new
+        }
+        if (!r.changed()) return;
+        Path zip = temp();
+        try {
+            Map<String, String> ours = new HashMap<>();
+            ours.put("version.txt", r.version().encode());
+            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt")) {
+                Path f = job.world.resolve("chainlink").resolve(name);
+                if (Files.isRegularFile(f)) ours.put(name, Files.readString(f, StandardCharsets.UTF_8));
+            }
+            // Packing is quick next to sending, so it gets the first tenth of the bar.
+            long size = Math.max(1, WorldZip.size(job.world));
+            WorldZip.pack(job.world, zip, ours, n -> job.percent = (int) (n * 10 / size), () -> job.cancelled);
+            long zipped = Math.max(1, Files.size(zip));
+            Map<String, String> notes = new HashMap<>();
+            notes.put(SyncRecord.KIND, SyncRecord.KIND_VALUE);
+            notes.put(SyncRecord.WORLD, r.version().world().toString());
+            notes.put(SyncRecord.VERSION, r.version().id());
+            notes.put(SyncRecord.OPEN_BY, null);
+            notes.put(SyncRecord.OPEN_NAME, null);
+            notes.put(SyncRecord.OPEN_AT, null);
+            if (id == null) notes.values().removeIf(v -> v == null);
+            DriveFile sent = drive.upload(id, nameOf(job.world) + ".zip", notes, zip,
+                    n -> job.percent = 10 + (int) (n * 90 / zipped), () -> job.cancelled);
+            if (sent.size() != Files.size(zip)) throw new DriveException(Kind.OTHER, "Drive has a different size");
+            // The world may have been opened again just now, which makes a newer version than the one that was sent.
+            SyncRecord now = record(job.world).orElse(null);
+            if (now == null) return; // sync was turned off meanwhile
+            write(job.world, new SyncRecord(sent.id(), r.version().id(), now.version()));
+            if (job.world.equals(open)) openFile = sent.id();
+            LOG.info("Uploaded {} ({} MB)", job.world.getFileName(), sent.size() >> 20);
+        } finally {
+            Files.deleteIfExists(zip);
+        }
+    }
+
+    private static Path temp() throws IOException {
+        Path dir = work().resolve("sync-tmp");
+        Files.createDirectories(dir);
+        return dir.resolve(UUID.randomUUID() + ".zip");
+    }
+
+    /** What the check before opening found. */
+    public record Check(Plan plan, DriveFile file) {}
+
+    /** Looks at Drive. Completes on the client thread; {@code problem} is given instead when that doesn't work. */
+    public static void check(Path world, java.util.function.BiConsumer<Check, Problem> then) {
+        later(() -> {
+            SyncRecord r = record(world).orElseThrow(() -> new IOException("Not synced"));
+            if (r.fileId().isEmpty()) return new Check(new Plan(Step.PLAY, SyncRecord.Elsewhere.NO, ""), null);
+            DriveFile f = GoogleAccount.drive().get(new DriveFileId(r.fileId()));
+            // Asked again after reading, since an upload may have finished in between.
+            return new Check(record(world).orElse(r).plan(f.notes(), computer(), System.currentTimeMillis()), f);
+        }, then);
+    }
+
+    private static <T> void later(Callable<T> work, java.util.function.BiConsumer<T, Problem> then) {
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                GoogleAccount.load();
+                T result = work.call();
+                return (Runnable) () -> then.accept(result, null);
+            } catch (Exception e) {
+                if (e instanceof DriveException) LOG.warn("Google Drive: {}", e.getMessage());
+                else LOG.error("Sync failed", e);
+                return (Runnable) () -> then.accept(null, Problem.of(e));
+            }
+        }, WORKER).thenAcceptAsync(Runnable::run, Minecraft.getInstance());
+    }
+
+    /**
+     * Brings the version in Drive to this computer. What was here becomes a backup first, which
+     * {@code Settings > Shared worlds} can restore.
+     */
+    public static Job download(Path world, DriveFile file) {
+        return run(world, false, job -> {
+            boolean had = Files.exists(job.world);
+            SyncRecord mine = had ? record(job.world).orElse(null) : null;
+            Path fresh = WorldSwap.fresh(job.world.getParent());
+            try {
+                WorldVersion version = fetch(job, file, fresh);
+                if (had) {
+                    for (String name : OURS) { // keep this computer's when the other one had none
+                        Path theirs = fresh.resolve("chainlink").resolve(name), ours = job.world.resolve("chainlink").resolve(name);
+                        if (!Files.exists(theirs) && Files.isRegularFile(ours)) Files.copy(ours, theirs);
+                    }
+                    backUp(job.world, mine == null ? version : mine.version());
+                }
+                write(fresh, SyncRecord.same(file.id(), version));
+                if (job.cancelled) return;
+                WorldSwap.replace(job.world, fresh);
+                LOG.info("Downloaded {}", job.world.getFileName());
+            } finally {
+                WorldSwap.delete(fresh);
+            }
+        });
+    }
+
+    /** Downloads and unpacks into a new folder, with Chain Link's own files in place. */
+    private static WorldVersion fetch(Job job, DriveFile file, Path fresh) throws IOException {
+        Path zip = temp();
+        try {
+            long size = Math.max(1, file.size());
+            if (Files.getFileStore(zip.getParent()).getUsableSpace() < file.size() + (256L << 20)) {
+                throw new IOException("Not enough free disk space");
+            }
+            GoogleAccount.drive().download(file, zip, n -> job.percent = (int) (n * 95 / size), () -> job.cancelled);
+            Map<String, String> notes = WorldZip.unpack(zip, fresh, () -> job.cancelled);
+            Files.createDirectories(fresh.resolve("chainlink"));
+            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt")) {
+                if (notes.containsKey(name)) note(fresh, name, notes.get(name));
+            }
+            WorldVersion version;
+            try {
+                version = WorldVersion.decode(notes.getOrDefault("version.txt", ""));
+            } catch (IllegalArgumentException e) {
+                throw new DriveException(Kind.OTHER, "the zip has no version");
+            }
+            if (!version.id().equals(file.notes().get(SyncRecord.VERSION))) {
+                throw new DriveException(Kind.OFFLINE, "the world was updated while downloading");
+            }
+            return version;
+        } finally {
+            Files.deleteIfExists(zip);
+        }
+    }
+
+    private static void backUp(Path world, WorldVersion version) throws IOException {
+        WorldStore store = WorldCopies.store(version.world());
+        store.capture(world, version, () -> false);
+        store.prune(ChainLinkSettings.get().worldBackups(), Set.of());
+        WorldCopies.setName(version.world(), nameOf(world));
+    }
+
+    /** Played on two computers and the player keeps this one. Drive's version becomes a backup, then this one is sent later. */
+    public static Job keepMine(Path world, DriveFile file) {
+        return run(world, false, job -> {
+            Path fresh = WorldSwap.fresh(job.world.getParent());
+            try {
+                WorldVersion theirs = fetch(job, file, fresh);
+                SyncRecord mine = record(job.world).orElseThrow(() -> new IOException("Not synced"));
+                // In this order, so that Drive's is the one set aside.
+                backUp(fresh, theirs);
+                backUp(job.world, mine.version());
+                if (job.cancelled) return;
+                write(job.world, new SyncRecord(file.id(), theirs.id(), mine.version()));
+            } finally {
+                WorldSwap.delete(fresh);
+            }
+        });
+    }
+
+    /** Mods the world was last played with that add content and aren't here. Opening it could remove their things. */
+    public static List<String> missingMods(Path world) {
+        try {
+            Path f = world.resolve("chainlink").resolve("mods.txt");
+            if (!Files.isRegularFile(f)) return List.of();
+            Optional<ModSet> mods = ModSet.decode(Files.readString(f, StandardCharsets.UTF_8));
+            return mods.map(m -> ModCheck.compare(m, LocalMods.get()).missing().stream().map(ModSet.Mod::name).toList())
+                    .orElse(List.of());
+        } catch (IOException | RuntimeException e) {
+            LOG.debug("Couldn't compare mods: {}", e.toString());
+            return List.of();
+        }
+    }
+
+    // ---- the list ----
+
+    private static List<Path> worldFolders(Path saves) throws IOException {
+        if (!Files.isDirectory(saves)) return List.of();
+        try (Stream<Path> found = Files.list(saves)) {
+            return found.filter(p -> !p.getFileName().toString().startsWith(".chainlink-")
+                    && Files.isRegularFile(p.resolve("level.dat"))).map(WorldSync::key).toList();
+        }
+    }
+
+    /** Worlds on this computer, and synced ones that are only in Drive. */
+    public static void list(java.util.function.Consumer<Found> then) {
+        Path saves = saves();
+        later(() -> {
+            List<World> out = new ArrayList<>();
+            Set<String> here = new HashSet<>();
+            for (Path world : worldFolders(saves)) {
+                SyncRecord r = record(world).orElse(null);
+                if (r != null) here.add(r.fileId());
+                out.add(new World(world, nameOf(world), r, null));
+            }
+            Problem problem = null;
+            GoogleAccount.readAddress();
+            if (GoogleAccount.signedIn()) {
+                try {
+                    for (DriveFile f : GoogleAccount.drive().list(SyncRecord.KIND, SyncRecord.KIND_VALUE)) {
+                        if (!here.contains(f.id())) out.add(new World(null, f.name().replaceFirst("\\.zip$", ""), null, f));
+                    }
+                } catch (DriveException e) {
+                    LOG.warn("Couldn't list the worlds in Drive: {}", e.getMessage());
+                    problem = Problem.of(e);
+                }
+            }
+            out.sort(Comparator.comparing((World w) -> w.record() == null && w.file() == null)
+                    .thenComparing(w -> w.name().toLowerCase(Locale.ROOT)));
+            return new Found(out, problem);
+        }, (found, problem) -> then.accept(found == null ? new Found(List.of(), problem) : found));
+    }
+
+    /** Starts syncing a world, and uploads it unless it's open. */
+    public static void turnOn(Path world) {
+        try {
+            write(world, SyncRecord.first());
+            if (!isWorldRunning(world)) upload(world);
+            else {
+                openFile = "";
+                open = key(world);
+            }
+        } catch (IOException e) {
+            LOG.error("Couldn't start syncing", e);
+        }
+    }
+
+    private static boolean isWorldRunning(Path world) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        return server != null && key(server.getWorldPath(LevelResource.ROOT)).equals(key(world));
+    }
+
+    /** Stops syncing on this computer. The world stays here, and so does the one in Drive. */
+    public static void turnOff(Path world) {
+        Job job = job(world);
+        if (job != null) job.cancel();
+        try {
+            Files.deleteIfExists(recordFile(world));
+            if (isOpen(world)) open = null;
+        } catch (IOException e) {
+            LOG.error("Couldn't stop syncing", e);
+        }
+    }
+
+    /** Puts a world that is only in Drive on this computer. */
+    public static Job add(World world) {
+        String folder;
+        try {
+            Files.createDirectories(saves());
+            folder = FileUtil.findAvailableName(saves(), world.name(), "");
+        } catch (IOException e) {
+            folder = "World " + UUID.randomUUID().toString().substring(0, 8);
+        }
+        return download(saves().resolve(folder), world.file());
+    }
+
+    /** Moves a world's zip to Drive's trash. */
+    public static void trash(DriveFile file, Runnable then) {
+        later(() -> {
+            GoogleAccount.drive().trash(new DriveFileId(file.id()));
+            return true;
+        }, (ok, problem) -> {
+            if (problem != null) OreToast.info(Component.translatable("chainlink.sync.title"), problem.text());
+            then.run();
+        });
+    }
+
+    public static void signOut(Runnable then) {
+        later(() -> {
+            GoogleAccount.signOut();
+            return true;
+        }, (ok, problem) -> then.run());
+    }
+}

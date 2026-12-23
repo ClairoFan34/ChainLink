@@ -8,8 +8,10 @@ import dev.chainlink.shared.CopyMessages.Ask;
 import dev.chainlink.shared.CopyMessages.Offer;
 import dev.chainlink.shared.CopyMessages.Piece;
 import dev.chainlink.shared.CopyMessages.Progress;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -34,19 +36,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The host's side of a shared world: takes a copy of the open world every few minutes while a member is playing, and
- * once more when the world closes, and sends members the parts they don't have.
+ * The host's side of a shared world: takes a copy when the host leaves, and sends members the parts they don't have.
+ * Members who missed that get the copy from the host's last session when they next join.
  *
  * <p>One object per loaded shared world. Everything runs on the server thread, except reading and hashing files,
  * which has its own thread.
  */
 public final class SharedWorld {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/shared");
-    private static final long COPY_EVERY_MS = TimeUnit.MINUTES.toMillis(10);
     private static final long RETRY_MS = TimeUnit.MINUTES.toMillis(1);
     /** For all members together, so play stays smooth on an ordinary home connection. */
     private static final int BYTES_PER_TICK = 512 * 1024 / 20;
+    /** While the host waits to leave. Members only ask for a little at a time, so a slow connection isn't flooded. */
+    private static final int BYTES_PER_TICK_LEAVING = 4 * 1024 * 1024 / 20;
     private static final int MAX_ASKS = 64;
+    /** Someone whose copy hasn't moved for this long doesn't hold the host up any more. */
+    private static final long STUCK_MS = TimeUnit.MINUTES.toMillis(1);
+    /** How long an "up to date" may still be about the copy before this one. */
+    private static final long LATE_MS = 5_000;
 
     private static volatile SharedWorld current;
 
@@ -65,6 +72,15 @@ public final class SharedWorld {
     private volatile boolean stopping;
     private boolean copying;
     private long nextCopyAt;
+    /** Members playing now who can get a copy, with their names. */
+    private volatile Map<UUID, String> reachable = Map.of();
+    private boolean leaving, leavingCopied, leavingFailed;
+    private volatile Leaving leavingState;
+    /** While leaving: when each member's copy last moved. */
+    private final Map<UUID, Long> movedAt = new java.util.HashMap<>();
+    /** Members who asked for the newest copy's file list, so what they report is about that copy. */
+    private final Set<UUID> askedLatest = new HashSet<>();
+    private long offeredAt;
     private WorldStore.Copy latest;
     /** Files of the newest copy and the one before it, which someone may still be fetching. */
     private Set<String> sendable = Set.of(), sendableBefore = Set.of();
@@ -99,6 +115,55 @@ public final class SharedWorld {
     public static Progress progress(UUID id) {
         SharedWorld s = current;
         return s == null ? null : s.progress.get(id);
+    }
+
+    /**
+     * Updating friends' copies before the host leaves.
+     *
+     * @param saving the copy is still being made
+     * @param failed it couldn't be made
+     * @param done   nobody is left to wait for
+     */
+    public record Leaving(boolean saving, boolean failed, boolean done, List<Friend> friends) {}
+
+    public record Friend(String name, int percent, boolean done) {}
+
+    /** Starts bringing friends' copies up to date. False when there's nobody playing who keeps one. */
+    public static boolean startLeaving() {
+        SharedWorld s = current;
+        if (s == null) return false;
+        boolean anyone = s.reachable.keySet().stream().anyMatch(s::wantsCopy);
+        if (!anyone) return false;
+        s.leavingState = new Leaving(true, false, false, List.of());
+        s.server.execute(() -> {
+            s.leaving = true;
+            s.leavingCopied = false;
+            s.leavingFailed = false;
+            for (UUID id : s.reachable.keySet()) {
+                ServerPlayer p = s.server.getPlayerList().getPlayer(id);
+                if (p != null && s.wantsCopy(id)) {
+                    p.sendSystemMessage(Component.translatable("chainlink.leaving.friend").withStyle(ChatFormatting.AQUA));
+                }
+            }
+            if (!s.copying) s.startCopy(); // else once that one is finished
+        });
+        return true;
+    }
+
+    /** The host left or went on playing. Copies that are on their way continue while the world is open. */
+    public static void stopLeaving() {
+        SharedWorld s = current;
+        if (s == null) return;
+        s.server.execute(() -> {
+            s.leaving = false;
+            s.leavingState = null;
+        });
+    }
+
+    /** Null when the host isn't leaving. */
+    public static Leaving leaving() {
+        SharedWorld s = current;
+        return s == null ? null : s.leavingState;
     }
 
     /** Makes the open world a shared one. Nobody gets a copy until they are picked with {@link #setMember}. */
@@ -191,6 +256,8 @@ public final class SharedWorld {
         if (s == null || s.server != player.server) return;
         s.asks.remove(player.getUUID());
         s.progress.remove(player.getUUID());
+        s.askedLatest.remove(player.getUUID());
+        s.updateReachable(player);
     }
 
     public static void onServerTick(MinecraftServer server) {
@@ -221,10 +288,45 @@ public final class SharedWorld {
 
     private void tick() {
         send();
-        if (++ticks % 20 != 0 || stopping || copying || System.currentTimeMillis() < nextCopyAt) return;
-        boolean someone = false;
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) someone |= canCopy(p);
-        if (someone) startCopy();
+        ticks++;
+        if (leaving && ticks % 5 == 0) leavingState = leavingNow();
+        if (ticks % 20 != 0) return;
+        updateReachable(null);
+        if (latest != null || stopping || copying || reachable.isEmpty() || System.currentTimeMillis() < nextCopyAt) return;
+        findLatest();
+    }
+
+    private void updateReachable(ServerPlayer gone) {
+        Map<UUID, String> now = new LinkedHashMap<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p != gone && canCopy(p)) now.put(p.getUUID(), p.getGameProfile().getName());
+        }
+        reachable = now;
+    }
+
+    /** False for someone who said no, hasn't answered yet, or whose computer couldn't store it. */
+    private boolean wantsCopy(UUID id) {
+        Progress p = progress.get(id);
+        return p == null || p.state() == CopyMessages.State.COPYING || p.state() == CopyMessages.State.DONE;
+    }
+
+    private Leaving leavingNow() {
+        if (leavingFailed) return new Leaving(false, true, false, List.of());
+        if (!leavingCopied) return new Leaving(true, false, reachable.isEmpty(), List.of());
+        long now = System.currentTimeMillis();
+        List<Friend> friends = new ArrayList<>();
+        boolean done = true;
+        for (var e : reachable.entrySet()) {
+            UUID id = e.getKey();
+            if (!wantsCopy(id)) continue;
+            Progress p = progress.get(id);
+            boolean has = p != null && p.state() == CopyMessages.State.DONE
+                    && (askedLatest.contains(id) || now - offeredAt > LATE_MS);
+            if (!has && now - Math.max(offeredAt, movedAt.getOrDefault(id, 0L)) > STUCK_MS) continue;
+            friends.add(new Friend(e.getValue(), p == null ? 0 : Math.min(99, p.percent()), has));
+            done &= has;
+        }
+        return new Leaving(false, false, done, friends);
     }
 
     private boolean canCopy(ServerPlayer p) {
@@ -235,12 +337,52 @@ public final class SharedWorld {
     // ---- copying ----
 
     /**
+     * Someone who may need a copy is here. Uses the one made when the world last closed, so play isn't interrupted.
+     * A world that has just been shared has none yet, so one is made now and leaving only has to send what changed.
+     */
+    private void findLatest() {
+        copying = true;
+        WorldVersion version = shared.version();
+        worker.execute(() -> {
+            WorldStore.Copy found = null;
+            Set<String> files = new HashSet<>();
+            try {
+                WorldStore.Copy c = store.latest().orElse(null);
+                if (c != null) {
+                    var relation = version.relationTo(c.version());
+                    if (relation == WorldVersion.Relation.NEWER || relation == WorldVersion.Relation.SAME) {
+                        files = fileIds(c);
+                        found = c;
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("Couldn't read the last copy, making a new one: {}", t.toString());
+            }
+            WorldStore.Copy last = found;
+            Set<String> ids = files;
+            server.execute(() -> {
+                copying = false;
+                if (stopping || current != this) return;
+                if (last != null && !leaving) copied(last, ids);
+                else startCopy();
+            });
+        });
+    }
+
+    private Set<String> fileIds(WorldStore.Copy copy) throws IOException {
+        Set<String> ids = new HashSet<>();
+        ids.add(copy.id());
+        for (WorldFiles.Entry e : store.files(copy).entries()) ids.add(e.sha256());
+        return ids;
+    }
+
+    /**
      * Saves the world, then copies its files while chunk saving is paused, the way backup tools use
      * {@code /save-off}: the files on disk stay as they were at one moment while play goes on.
      */
     private void startCopy() {
         copying = true;
-        nextCopyAt = System.currentTimeMillis() + COPY_EVERY_MS;
+        boolean forLeaving = leaving;
         List<ServerLevel> paused = new ArrayList<>();
         try {
             server.saveEverything(true, true, true);
@@ -253,6 +395,8 @@ public final class SharedWorld {
             LOG.error("Couldn't save the world for a copy", t);
             paused.forEach(l -> l.noSave = false);
             copying = false;
+            nextCopyAt = System.currentTimeMillis() + RETRY_MS;
+            leavingFailed = forLeaving;
             return;
         }
         WorldVersion version = shared.version();
@@ -262,8 +406,7 @@ public final class SharedWorld {
             Set<String> files = new HashSet<>();
             try {
                 made = store.capture(folder, version, () -> stopping);
-                files.add(made.id());
-                for (WorldFiles.Entry e : store.files(made).entries()) files.add(e.sha256());
+                files.addAll(fileIds(made));
                 store.prune(ChainLinkSettings.get().worldBackups(), inUse);
             } catch (Throwable t) {
                 if (!stopping) LOG.error("Couldn't copy the shared world: {}", t.toString());
@@ -275,16 +418,24 @@ public final class SharedWorld {
                 copying = false;
                 if (done == null) nextCopyAt = System.currentTimeMillis() + RETRY_MS;
                 else copied(done, files);
+                if (forLeaving) {
+                    leavingCopied = done != null;
+                    leavingFailed = done == null;
+                } else if (leaving && !stopping) {
+                    startCopy(); // the host started leaving while this one was being made
+                }
             });
         });
     }
 
     private void copied(WorldStore.Copy copy, Set<String> files) {
+        offeredAt = System.currentTimeMillis();
         if (latest != null && latest.id().equals(copy.id())) return;
+        askedLatest.clear();
         latest = copy;
         sendableBefore = sendable;
         sendable = files;
-        LOG.info("Copied the shared world: {} files, {} MB", files.size() - 1, copy.bytes() >> 20);
+        LOG.info("Newest copy of the shared world: {} files, {} MB", files.size() - 1, copy.bytes() >> 20);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) offerTo(p);
     }
 
@@ -302,6 +453,12 @@ public final class SharedWorld {
         SharedWorld s = current;
         if (s == null || s.server != player.server || !s.shared.members().containsKey(player.getUUID())) return;
         if (!s.sendable.contains(ask.sha256()) && !s.sendableBefore.contains(ask.sha256())) return;
+        s.movedAt.put(player.getUUID(), System.currentTimeMillis());
+        if (s.latest != null && ask.sha256().equals(s.latest.id())) {
+            // They're starting on this copy, so an earlier "up to date" was about the one before.
+            s.askedLatest.add(player.getUUID());
+            s.progress.put(player.getUUID(), new Progress(CopyMessages.State.COPYING, 0));
+        }
         Deque<Ask> queue = s.asks.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
         if (queue.size() < MAX_ASKS) queue.add(ask);
     }
@@ -315,7 +472,8 @@ public final class SharedWorld {
 
     /** Sends queued pieces, one member after the other, within the speed limit. */
     private void send() {
-        allowance = Math.min(allowance + BYTES_PER_TICK, BYTES_PER_TICK * 4L);
+        int perTick = leaving ? BYTES_PER_TICK_LEAVING : BYTES_PER_TICK;
+        allowance = Math.min(allowance + perTick, perTick * 4L);
         while (allowance > 0 && !asks.isEmpty()) {
             var next = asks.entrySet().iterator().next();
             UUID id = next.getKey();

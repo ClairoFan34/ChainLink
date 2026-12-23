@@ -42,6 +42,12 @@ public final class SettingsScreen extends Screen {
         int cw = font.width(copies) + 14, cx = x + w - cw;
         Ore.button(g, font, cx, y - 7, cw, 18, copies, Ore.Style.DARK, Ore.inside(mx, my, cx, y - 7, cw, 18), true);
         hits.add(new Hit(cx, y - 7, cw, 18, () -> minecraft.setScreen(new CopiesScreen(this))));
+        if (dev.chainlink.sync.GoogleAccount.available()) {
+            Component sync = Component.translatable("chainlink.sync.button");
+            int sw = font.width(sync) + 14, sx = cx - sw - 4;
+            Ore.button(g, font, sx, y - 7, sw, 18, sync, Ore.Style.DARK, Ore.inside(mx, my, sx, y - 7, sw, 18), true);
+            hits.add(new Hit(sx, y - 7, sw, 18, () -> minecraft.setScreen(new SyncScreen(this))));
+        }
         y += 16;
         y = row(g, mx, my, x, y, w, "chainlink.settings.status", s.discordStatus(), old -> old.withDiscordStatus(!old.discordStatus()));
         y = row(g, mx, my, x, y + 6, w, "chainlink.settings.popups", s.hostingPopups(),

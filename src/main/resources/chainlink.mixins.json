@@ -10,8 +10,10 @@
     "ServerStatusPacketListenerImplMixin",
     "IntegratedServerMixin",
     "JoinMultiplayerScreenMixin",
+    "PauseScreenMixin",
     "PlayerTabOverlayMixin",
-    "StoredUserEntryAccessor"
+    "StoredUserEntryAccessor",
+    "WorldOpenFlowsMixin"
   ],
   "injectors": {
     "defaultRequire": 0

@@ -46,9 +46,16 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ### Shared worlds
 - Under **Your world > Shared world**, pick allowed friends to keep a copy of the world on their computer. Each friend is asked first and sees the size.
-- While a picked friend plays, the world is copied every 10 minutes, and only changed files are sent. Your own computer also keeps a copy when the world closes.
+- Friends' copies update when you leave with Save and Quit or close the world to friends. Only changed files are sent, and you can leave without waiting. Your own computer also keeps a copy.
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).
 - Friends you pick get the whole world, including everyone's inventories, so only pick people you trust. Copies are kept in `chainlink-worlds`, next to `saves`.
+
+### Sync my worlds
+- Keep your own worlds in your Google Drive and play them on your other computers. Under **Settings > My computers**, sign in with Google and press **Sync** next to a world. On the other computer, sign in with the same account and press **Download**.
+- A synced world uploads when you leave it, and Chain Link gets the newest version before you open it. The whole world is sent each time, as one zip.
+- You get a warning if the world is still open on another computer. If you played it on both, you choose which version to continue, and the other is kept as a backup under **Settings > Shared worlds**.
+- Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
+- **My computers** only shows in jars built with a Google client secret, such as the ones GitHub builds here once `GOOGLE_CLIENT_SECRET` is set.
 
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three checkboxes, saved in `config/chainlink.properties`:
@@ -74,8 +81,8 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
 - Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.
-- Copies of shared worlds are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. It continues where it stopped if the friend leaves.
-- Changes made after the last 10-minute copy reach friends the next time you both play.
+- During play, copies are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. When you leave, they're sent as fast as your connection allows, up to 4 MB a second. It continues where it stopped if the friend leaves.
+- A friend who left before you, or whose copy you didn't wait for, gets the update the next time you play together. The same goes if your game crashes or you close its window.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
 
 ## Building from source
@@ -87,7 +94,7 @@ You need JDK 21.
 gradlew.bat build      # Windows
 ```
 
-The jar ends up in `build/libs/`. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew runClient`.
+The jar ends up in `build/libs/`. Google Drive sync is off in it unless the environment variable `GOOGLE_CLIENT_SECRET` was set for the build, and anyone who has the jar can read that value. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew runClient`.
 
 Discord's Social SDK library is never committed to the repository. To bundle it into a release jar, pass its path when building:
 

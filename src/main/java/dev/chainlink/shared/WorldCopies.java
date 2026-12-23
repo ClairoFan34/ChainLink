@@ -54,6 +54,8 @@ public final class WorldCopies {
         t.setDaemon(true);
         return t;
     });
+    /** How much a copy may always grow without asking the player again. */
+    private static final long GROWTH = 512L << 20;
     /** One store object per world, so its lock covers everyone who uses it. */
     private static final Map<UUID, WorldStore> STORES = new ConcurrentHashMap<>();
 
@@ -71,7 +73,7 @@ public final class WorldCopies {
         return FMLPaths.GAMEDIR.get().resolve("chainlink-worlds");
     }
 
-    static WorldStore store(UUID world) {
+    public static WorldStore store(UUID world) {
         return STORES.computeIfAbsent(world, id -> new WorldStore(root().resolve(id.toString()), Clock.systemUTC()));
     }
 
@@ -186,7 +188,7 @@ public final class WorldCopies {
         }
     }
 
-    static void setName(UUID world, String name) {
+    public static void setName(UUID world, String name) {
         remember(world, "name", name);
     }
 
@@ -197,6 +199,7 @@ public final class WorldCopies {
         if (mc.getSingleplayerServer() != null) return;
         asking = null;
         WORKER.execute(() -> {
+            lastSent = null; // the host needs to hear about this copy, even if the answer is the same
             try {
                 CopyReceiver.Offer o = read(offer);
                 UUID world = o.version().world();
@@ -210,8 +213,10 @@ public final class WorldCopies {
                     tell(new Progress(State.DECLINED, 0));
                     return;
                 }
-                // Worlds grow. Asked again only when it's far bigger than what the player agreed to.
-                if (o.bytes() <= Long.parseLong(about.getProperty("agreedBytes", "0")) * 2) {
+                // Worlds grow, new ones quickly. Asked again only when it's far bigger than what the player agreed to,
+                // so the question doesn't come up just as the host is leaving.
+                long agreed = Long.parseLong(about.getProperty("agreedBytes", "-1"));
+                if (agreed >= 0 && o.bytes() <= Math.max(agreed * 2, agreed + GROWTH)) {
                     fetch(o);
                     return;
                 }
@@ -282,7 +287,7 @@ public final class WorldCopies {
         store(world).prune(ChainLinkSettings.get().worldBackups(), Set.of());
         LOG.info("The copy of the shared world is up to date ({} MB)", done.get().bytes() >> 20);
         if (announced) return;
-        announced = true; // once per visit, not every ten minutes
+        announced = true; // once per visit, not for every update
         String name = about(world).getProperty("name", "?");
         Minecraft.getInstance().execute(() -> ChainLinkClient.say(Component.translatable("chainlink.copies.done", name)));
     }
