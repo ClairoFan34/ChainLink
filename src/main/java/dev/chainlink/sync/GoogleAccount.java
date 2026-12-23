@@ -131,7 +131,7 @@ public final class GoogleAccount {
                     waiting = socket;
                     GoogleAuth.Attempt attempt = GoogleAuth.Attempt.start(socket.getLocalPort());
                     Util.getPlatform().openUri(auth().page(attempt));
-                    finish(auth().exchange(attempt, waitForCode(socket, attempt)));
+                    finish(waitForAnswer(socket, attempt));
                 }
                 LOG.info("Signed in to Google");
                 readAddress();
@@ -170,7 +170,8 @@ public final class GoogleAccount {
         STORE.save(refresh); // when that isn't possible, the sign-in lasts until the game closes
     }
 
-    private static String waitForCode(ServerSocket socket, GoogleAuth.Attempt attempt) throws IOException {
+    /** The browser only says it worked once Google has really signed the player in. */
+    private static GoogleAuth.Tokens waitForAnswer(ServerSocket socket, GoogleAuth.Attempt attempt) throws IOException {
         long until = System.currentTimeMillis() + WAIT_MS;
         while (true) {
             socket.setSoTimeout((int) Math.max(1, until - System.currentTimeMillis()));
@@ -181,15 +182,24 @@ public final class GoogleAccount {
                     BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII));
                     String[] line = readLine(in).split(" ");
                     if (line.length < 2 || !line[0].equals("GET")) continue;
-                    String code;
+                    GoogleAuth.Tokens signedIn;
                     try {
-                        code = GoogleAuth.code(attempt, line[1]);
+                        String code = GoogleAuth.code(attempt, line[1]);
+                        signedIn = code == null ? null : auth().exchange(attempt, code);
                     } catch (DriveException no) {
-                        answer(s, "chainlink.sync.browser.no");
+                        try {
+                            answer(s, "chainlink.sync.browser.no");
+                        } catch (IOException gone) {
+                            LOG.debug("The browser didn't wait for the answer");
+                        }
                         throw no;
                     }
-                    answer(s, code == null ? null : "chainlink.sync.browser.yes");
-                    if (code != null) return code;
+                    try {
+                        answer(s, signedIn == null ? null : "chainlink.sync.browser.yes");
+                    } catch (IOException gone) {
+                        LOG.debug("The browser didn't wait for the answer");
+                    }
+                    if (signedIn != null) return signedIn;
                 } catch (DriveException no) {
                     throw no;
                 } catch (IOException unusable) {

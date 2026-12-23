@@ -1,5 +1,6 @@
 package dev.chainlink.ui;
 
+import dev.chainlink.core.drive.DriveException;
 import dev.chainlink.sync.GoogleAccount;
 import dev.chainlink.sync.WorldSync;
 import net.minecraft.ChatFormatting;
@@ -78,6 +79,8 @@ public final class SyncScreen extends Screen {
         Component label = Component.translatable(waiting ? "gui.cancel" : in ? "chainlink.sync.sign_out" : "chainlink.sync.sign_in");
         Component text = waiting ? Component.translatable("chainlink.sync.waiting")
                 : in ? Component.translatable("chainlink.sync.signed_in", GoogleAccount.address())
+                // Nothing about worlds or disk space, since only the sign-in failed.
+                : GoogleAccount.problem() == DriveException.Kind.OTHER ? Component.translatable("chainlink.sync.sign_in.failed")
                 : GoogleAccount.problem() != null ? WorldSync.Problem.of(GoogleAccount.problem()).text()
                 : Component.translatable("chainlink.sync.signed_out");
         int bw = font.width(label) + 14;

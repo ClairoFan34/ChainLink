@@ -309,5 +309,6 @@
   "chainlink.sync.problem.full": "Ton Google Drive est plein. Libère de l'espace, puis réessaie.",
   "chainlink.sync.problem.missing": "Ce monde n'est pas dans le Google Drive auquel tu es connecté. Il a peut-être été supprimé, ou il est dans un autre compte.",
   "chainlink.sync.problem.other": "Un problème est survenu. Ton monde sur cet ordinateur est intact. Vérifie l'espace disque et réessaie.",
-  "chainlink.sync.problem.choose": "Ce monde a aussi été joué sur un autre ordinateur. Ouvre-le pour choisir la version à continuer."
+  "chainlink.sync.problem.choose": "Ce monde a aussi été joué sur un autre ordinateur. Ouvre-le pour choisir la version à continuer.",
+  "chainlink.sync.sign_in.failed": "Google a refusé la connexion. Réessaie. Si ça continue, la raison est dans le journal de Minecraft."
 }

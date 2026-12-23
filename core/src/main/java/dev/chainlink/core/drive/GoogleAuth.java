@@ -144,7 +144,7 @@ public final class GoogleAuth {
         if (r.statusCode() >= 500) throw new DriveException(DriveException.Kind.OFFLINE, "Google answered " + r.statusCode());
         // invalid_grant: the sign-in expired or was removed in the Google account.
         throw new DriveException(error.equals("invalid_grant") ? DriveException.Kind.SIGNED_OUT : DriveException.Kind.OTHER,
-                "sign-in answered " + r.statusCode() + " " + error);
+                "sign-in answered " + r.statusCode() + " " + error + ": " + text(o, "error_description"));
     }
 
     private HttpResponse<String> post(String url, Map<String, String> fields) throws IOException {

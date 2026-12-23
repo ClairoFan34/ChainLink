@@ -309,5 +309,6 @@
   "chainlink.sync.problem.full": "Dein Google Drive ist voll. Schaffe Platz und versuche es erneut.",
   "chainlink.sync.problem.missing": "Diese Welt ist nicht in dem Google Drive, bei dem du angemeldet bist. Vielleicht wurde sie gelöscht oder liegt in einem anderen Konto.",
   "chainlink.sync.problem.other": "Etwas ist schiefgelaufen. Deine Welt auf diesem Computer ist sicher. Prüfe den Speicherplatz und versuche es erneut.",
-  "chainlink.sync.problem.choose": "Diese Welt wurde auch auf einem anderen Computer gespielt. Öffne sie und wähle, welche Version weitergeht."
+  "chainlink.sync.problem.choose": "Diese Welt wurde auch auf einem anderen Computer gespielt. Öffne sie und wähle, welche Version weitergeht.",
+  "chainlink.sync.sign_in.failed": "Google hat die Anmeldung abgelehnt. Versuche es erneut. Wenn es wieder passiert, steht der Grund im Minecraft-Log."
 }

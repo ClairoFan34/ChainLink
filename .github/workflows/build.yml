@@ -60,6 +60,23 @@ jobs:
             "-PdiscordSdkDll=$n/windows-x64/discord_partner_sdk.dll" \
             "-PdiscordSdkDylib=$n/macos/libdiscord_partner_sdk.dylib"
 
+      # Google tells a wrong secret apart from a made-up sign-in code, so this needs no account. Only warns.
+      - name: Check that Google accepts the client secret
+        env:
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          secret=$(printf '%s' "$GOOGLE_CLIENT_SECRET" | tr -d '\r\n')
+          if [ -z "$secret" ]; then echo "No secret, so Google Drive is off in this jar."; exit 0; fi
+          case "$secret" in GOCSPX-*) ;; *) echo "::warning::GOOGLE_CLIENT_SECRET doesn't start with GOCSPX-, as Google's secrets usually do." ;; esac
+          id=$(sed -n 's/^google_client_id=//p' gradle.properties | tr -d '\r')
+          answer=$(printf '%s' "$secret" | curl -s --max-time 30 https://oauth2.googleapis.com/token \
+            -d grant_type=authorization_code -d code=not-a-real-code -d redirect_uri=http://127.0.0.1:50000 \
+            -d "client_id=$id" --data-urlencode client_secret@- || true)
+          case "$answer" in
+            *invalid_grant*) echo "Google accepts the client ID and secret." ;;
+            *) echo "::warning::Google sign-in won't work in this jar. Google answered: $(printf '%s' "$answer" | tr -d '\r\n')" ;;
+          esac
+
       - name: Check the jar holds both Mac and Windows libraries
         run: |
           list=$(jar tf build/libs/chainlink-*.jar)
