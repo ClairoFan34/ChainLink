@@ -38,7 +38,7 @@
   "chainlink.join.confirm.title": "Rejoindre %s ?",
   "chainlink.join.confirm.body": "Vous quitterez le monde actuel. Si c'est le vôtre, il sera d'abord sauvegardé.",
   "key.categories.chainlink": "Chain Link",
-  "key.chainlink.friends": "Ouvrir la liste d'amis",
+  "key.chainlink.friends": "Ouvrir ou fermer le menu Chain Link",
   "chainlink.button.friends": "Amis",
   "chainlink.button.friends_count": "Amis (%s ouverts)",
   "chainlink.button.copy_short": "Copier",

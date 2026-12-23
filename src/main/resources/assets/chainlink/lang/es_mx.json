@@ -38,7 +38,7 @@
   "chainlink.join.confirm.title": "¿Entrar en %s?",
   "chainlink.join.confirm.body": "Saldrás del mundo en el que estás. Si es tuyo, se guardará antes.",
   "key.categories.chainlink": "Chain Link",
-  "key.chainlink.friends": "Abrir la lista de amigos",
+  "key.chainlink.friends": "Abrir o cerrar el menú de Chain Link",
   "chainlink.button.friends": "Amigos",
   "chainlink.button.friends_count": "Amigos (%s abiertos)",
   "chainlink.button.copy_short": "Copiar",

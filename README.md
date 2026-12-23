@@ -72,7 +72,7 @@ The **Settings** tab at the top of the Chain Link menu has three checkboxes, sav
 
 | Key | Action |
 | --- | --- |
-| **K** | Open the Chain Link friends list |
+| **K** | Open or close the Chain Link menu |
 | **J** | Join the friend whose pop-up is on screen |
 
 Both can be changed under Options > Controls > Key Binds > Chain Link.

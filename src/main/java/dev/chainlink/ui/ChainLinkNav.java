@@ -34,6 +34,12 @@ public final class ChainLinkNav {
         return server != null && server.isPublished() ? new HostingScreen(root) : new OpenToFriendsScreen(root);
     }
 
+    /** Whether a screen is one of the menu's tabs. */
+    public static boolean isPage(Screen screen) {
+        return screen instanceof FriendsScreen || screen instanceof HostingScreen
+                || screen instanceof OpenToFriendsScreen || screen instanceof SettingsScreen;
+    }
+
     public static void draw(GuiGraphics g, Font font, int width, int mx, int my, Tab selected, Screen root, Hits hits,
                             Runnable close) {
         Minecraft mc = Minecraft.getInstance();
