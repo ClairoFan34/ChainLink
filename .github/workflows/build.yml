@@ -19,7 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The Intel Mac runner, because macos-latest (Apple silicon) often has no free machine and
+        # GitHub then cancels the build. The jar is the same: it is Java plus prebuilt libraries.
+        os: [macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
