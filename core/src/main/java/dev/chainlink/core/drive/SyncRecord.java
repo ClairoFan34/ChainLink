@@ -18,7 +18,9 @@ public record SyncRecord(String fileId, String synced, WorldVersion version) {
 
     /** Notes on the Drive file. */
     public static final String KIND = "chainlink", KIND_VALUE = "own-world", WORLD = "world", VERSION = "version",
-            OPEN_BY = "openBy", OPEN_NAME = "openName", OPEN_AT = "openAt";
+            OPEN_BY = "openBy", OPEN_NAME = "openName", OPEN_AT = "openAt",
+            /* Drive's own time also changes with the notes above. */
+            UPLOADED_AT = "uploadedAt", UPLOADED_BY = "uploadedBy";
 
     public enum Step {
         /** This computer has the newest version. */

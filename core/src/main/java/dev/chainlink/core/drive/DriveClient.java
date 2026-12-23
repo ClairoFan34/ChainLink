@@ -219,6 +219,22 @@ public final class DriveClient {
         if (!md5(to).equals(file.md5())) throw new DriveException(Kind.OTHER, "the download arrived damaged");
     }
 
+    /** The first bytes of a file, without fetching the rest. */
+    public byte[] start(DriveFile file, int bytes) throws IOException {
+        if (file.size() == 0) return new byte[0];
+        HttpRequest r = request(endpoints.drive() + "/files/" + new DriveFileId(file.id()).id() + "?alt=media")
+                .header("Authorization", "Bearer " + access.token(false))
+                .header("Range", "bytes=0-" + (Math.min(bytes, file.size()) - 1)).build();
+        HttpResponse<InputStream> answer = send(http, r, HttpResponse.BodyHandlers.ofInputStream());
+        try (InputStream in = answer.body()) {
+            byte[] got = in.readNBytes(bytes);
+            if (answer.statusCode() / 100 != 2) {
+                throw problem(answer.statusCode(), new String(got, java.nio.charset.StandardCharsets.UTF_8));
+            }
+            return got;
+        }
+    }
+
     // ---- plumbing ----
 
     /** An id that is safe to put in an address. */

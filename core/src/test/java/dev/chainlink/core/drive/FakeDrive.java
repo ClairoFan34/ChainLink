@@ -130,7 +130,14 @@ final class FakeDrive implements AutoCloseable {
         if (f == null) {
             error(x, 404, "notFound");
         } else if ("media".equals(q.get("alt"))) {
-            int from = Integer.parseInt(x.getRequestHeaders().getFirst("Range").replaceAll("bytes=(\\d+)-", "$1"));
+            String[] range = x.getRequestHeaders().getFirst("Range").substring("bytes=".length()).split("-");
+            int from = Integer.parseInt(range[0]);
+            if (range.length > 1) {
+                byte[] part = java.util.Arrays.copyOfRange(f.bytes, from, Integer.parseInt(range[1]) + 1);
+                x.sendResponseHeaders(206, part.length);
+                x.getResponseBody().write(part);
+                return;
+            }
             boolean cut = breakDownloads > 0 && breakDownloads-- > 0;
             x.sendResponseHeaders(206, f.bytes.length - from);
             x.getResponseBody().write(f.bytes, from, cut ? (f.bytes.length - from) / 2 : f.bytes.length - from);

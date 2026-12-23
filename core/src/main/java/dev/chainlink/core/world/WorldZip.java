@@ -1,5 +1,6 @@
 package dev.chainlink.core.world;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -7,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +28,12 @@ import java.util.zip.ZipOutputStream;
  */
 public final class WorldZip {
     private static final String OURS = "chainlink/";
+    /** The note that {@link #head} finds. */
+    public static final String PREVIEW = "preview.txt";
+    /** Minecraft's own picture of a world. */
+    public static final String PICTURE = "icon.png";
+    /** How much of a zip {@link #head} needs. The picture is 64 by 64 pixels, so this is plenty. */
+    public static final int HEAD = 64 * 1024;
     private static final int MAX_NOTE = 4 << 20;
 
     private WorldZip() {}
@@ -43,11 +51,13 @@ public final class WorldZip {
         long done = 0;
         try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(zip), StandardCharsets.UTF_8)) {
             out.setLevel(Deflater.BEST_SPEED); // region files are compressed already
-            for (var note : new TreeMap<>(notes).entrySet()) {
-                out.putNextEntry(new ZipEntry(OURS + note.getKey()));
-                out.write(note.getValue().getBytes(StandardCharsets.UTF_8));
-                out.closeEntry();
-            }
+            // The preview and the picture go first, so they can be read without the rest of the zip.
+            Map<String, String> others = new TreeMap<>(notes);
+            String preview = others.remove(PREVIEW);
+            if (preview != null) note(out, PREVIEW, preview);
+            paths = new ArrayList<>(paths);
+            boolean picture = paths.remove(PICTURE);
+            if (picture) paths.add(0, PICTURE);
             byte[] buf = new byte[64 * 1024];
             for (String path : paths) {
                 if (!WorldPaths.isShared(path)) continue;
@@ -65,7 +75,36 @@ public final class WorldZip {
                 }
                 out.closeEntry();
             }
+            for (var note : others.entrySet()) note(out, note.getKey(), note.getValue());
         }
+    }
+
+    private static void note(ZipOutputStream out, String name, String text) throws IOException {
+        out.putNextEntry(new ZipEntry(OURS + name));
+        out.write(text.getBytes(StandardCharsets.UTF_8));
+        out.closeEntry();
+    }
+
+    /** What the start of a zip shows about the world. {@code preview} is empty and {@code picture} null when missing. */
+    public record Head(String preview, byte[] picture) {}
+
+    /** Reads the preview and the picture from the first {@link #HEAD} bytes of a zip. Never fails on a cut-off one. */
+    public static Head head(byte[] start) {
+        String preview = "";
+        byte[] picture = null;
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(start), StandardCharsets.UTF_8)) {
+            for (ZipEntry e; (e = in.getNextEntry()) != null; ) {
+                boolean text = e.getName().equals(OURS + PREVIEW);
+                if (!text && !e.getName().equals(PICTURE)) break;
+                byte[] bytes = in.readNBytes(HEAD + 1);
+                if (bytes.length > HEAD) break;
+                if (text) preview = new String(bytes, StandardCharsets.UTF_8);
+                else picture = bytes;
+            }
+        } catch (IOException | IllegalArgumentException cutOff) {
+            // what was read before is still good
+        }
+        return new Head(preview, picture);
     }
 
     /** How big the world's files are, for a progress bar. */

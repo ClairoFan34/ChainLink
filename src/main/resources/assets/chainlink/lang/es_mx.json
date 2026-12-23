@@ -310,5 +310,13 @@
   "chainlink.sync.problem.missing": "Este mundo no está en el Google Drive en el que has iniciado sesión. Puede que se haya eliminado o esté en otra cuenta.",
   "chainlink.sync.problem.other": "Algo salió mal. Tu mundo en esta computadora está a salvo. Revisa el espacio libre e inténtalo de nuevo.",
   "chainlink.sync.problem.choose": "Este mundo también se jugó en otra computadora. Ábrelo para elegir qué versión continuar.",
-  "chainlink.sync.sign_in.failed": "Google rechazó el inicio de sesión. Inténtalo de nuevo. Si sigue pasando, el motivo está en el registro de Minecraft."
+  "chainlink.sync.sign_in.failed": "Google rechazó el inicio de sesión. Inténtalo de nuevo. Si sigue pasando, el motivo está en el registro de Minecraft.",
+  "chainlink.sync.uploaded": "Subido el %s",
+  "chainlink.sync.uploaded_from": "Subido el %s desde %s",
+  "chainlink.sync.last_played": "Última partida: %s",
+  "chainlink.sync.played.minutes": "%s min jugados",
+  "chainlink.sync.played.hours": "%s h %s min jugados",
+  "chainlink.sync.day": "Día %s",
+  "chainlink.sync.size": "%s en disco",
+  "chainlink.sync.drive_size": "%s en Google Drive"
 }

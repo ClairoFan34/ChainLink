@@ -35,6 +35,11 @@ public final class CopiesScreen extends Screen {
     /** A world's heading when {@code copy} is null, else one of its copies. */
     private record Row(WorldCopies.World world, WorldStore.Copy copy, boolean newest) {}
 
+    /** A date and time in the system's style. Minecraft's font lacks the narrow space that some have before AM. */
+    static String when(java.time.Instant at) {
+        return WHEN.format(at).replace('\u202f', ' ');
+    }
+
     public CopiesScreen(Screen parent) {
         super(Component.translatable("chainlink.copies.title"));
         this.parent = parent;
@@ -115,7 +120,7 @@ public final class CopiesScreen extends Screen {
         WorldStore.Copy c = r.copy();
         String kind = Component.translatable(c.separate() ? "chainlink.copies.separate" : r.newest()
                 ? "chainlink.copies.newest" : "chainlink.copies.backup").getString();
-        g.drawString(font, Ore.fit(font, WHEN.format(c.madeAt()).replace('\u202f', ' '), bx - x - 18), x + 12, y + 3, Ore.WHITE, false);
+        g.drawString(font, Ore.fit(font, when(c.madeAt()), bx - x - 18), x + 12, y + 3, Ore.WHITE, false);
         g.drawString(font, Ore.fit(font, kind + ", " + WorldCopies.size(c.bytes()), bx - x - 18), x + 12, y + 13, Ore.MUTED, false);
         button(g, mx, my, bx, y + 2, bw, label, Ore.Style.LIGHT, !busy, () -> restore(r.world(), c));
     }
