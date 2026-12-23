@@ -291,7 +291,7 @@
   "chainlink.sync.browser.no": "You weren't signed in. Go back to Minecraft to try again.",
   "chainlink.sync.none": "No worlds yet.",
   "chainlink.sync.on": "Sync",
-  "chainlink.sync.stop": "Stop",
+  "chainlink.sync.stop": "Stop syncing",
   "chainlink.sync.download": "Download",
   "chainlink.sync.delete": "Delete",
   "chainlink.sync.delete.title": "Move %s to Google Drive's trash?",
@@ -333,5 +333,8 @@
   "chainlink.sync.played.hours": "%s h %s min played",
   "chainlink.sync.day": "Day %s",
   "chainlink.sync.size": "%s on disk",
-  "chainlink.sync.drive_size": "%s in Google Drive"
+  "chainlink.sync.drive_size": "%s in Google Drive",
+  "chainlink.sync.stop.title": "Stop syncing %s?",
+  "chainlink.sync.stop.body": "The world stays on this computer, and its last upload stays in Google Drive. What you play here from now on isn't uploaded. Your other computers keep syncing it.",
+  "chainlink.sync.state.stopped": "In Google Drive, sync stopped"
 }

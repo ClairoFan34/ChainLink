@@ -274,7 +274,7 @@
   "chainlink.sync.browser.no": "No se inició sesión. Vuelve a Minecraft para intentarlo de nuevo.",
   "chainlink.sync.none": "Aún no hay mundos.",
   "chainlink.sync.on": "Sincronizar",
-  "chainlink.sync.stop": "Parar",
+  "chainlink.sync.stop": "Dejar de sincronizar",
   "chainlink.sync.download": "Descargar",
   "chainlink.sync.delete": "Eliminar",
   "chainlink.sync.delete.title": "¿Mover %s a la papelera de Google Drive?",
@@ -316,5 +316,8 @@
   "chainlink.sync.played.hours": "%s h %s min jugados",
   "chainlink.sync.day": "Día %s",
   "chainlink.sync.size": "%s en disco",
-  "chainlink.sync.drive_size": "%s en Google Drive"
+  "chainlink.sync.drive_size": "%s en Google Drive",
+  "chainlink.sync.stop.title": "¿Dejar de sincronizar %s?",
+  "chainlink.sync.stop.body": "El mundo se queda en este ordenador y su última subida se queda en Google Drive. Lo que juegues aquí a partir de ahora no se sube. Tus otros ordenadores siguen sincronizándolo.",
+  "chainlink.sync.state.stopped": "En Google Drive, sin sincronizar"
 }

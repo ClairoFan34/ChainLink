@@ -274,7 +274,7 @@
   "chainlink.sync.browser.no": "Tu n'es pas connecté. Reviens à Minecraft pour réessayer.",
   "chainlink.sync.none": "Pas encore de monde.",
   "chainlink.sync.on": "Synchroniser",
-  "chainlink.sync.stop": "Arrêter",
+  "chainlink.sync.stop": "Ne plus synchroniser",
   "chainlink.sync.download": "Télécharger",
   "chainlink.sync.delete": "Supprimer",
   "chainlink.sync.delete.title": "Mettre %s dans la corbeille de Google Drive ?",
@@ -316,5 +316,8 @@
   "chainlink.sync.played.hours": "%s h %s min de jeu",
   "chainlink.sync.day": "Jour %s",
   "chainlink.sync.size": "%s sur le disque",
-  "chainlink.sync.drive_size": "%s dans Google Drive"
+  "chainlink.sync.drive_size": "%s dans Google Drive",
+  "chainlink.sync.stop.title": "Ne plus synchroniser %s ?",
+  "chainlink.sync.stop.body": "Le monde reste sur cet ordinateur et son dernier envoi reste dans Google Drive. Ce que tu joues ici à partir de maintenant n'est plus envoyé. Tes autres ordinateurs continuent de le synchroniser.",
+  "chainlink.sync.state.stopped": "Dans Google Drive, sync arrêtée"
 }

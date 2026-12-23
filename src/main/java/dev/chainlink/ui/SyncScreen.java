@@ -158,7 +158,7 @@ public final class SyncScreen extends Screen {
         String state;
         int bx = x + w - 4;
         if (world.folder() == null) {
-            state = "drive";
+            state = world.stopped() ? "stopped" : "drive";
             bx = right(g, mx, my, bx, y, "download", Ore.Style.GREEN, () -> {
                 WorldSync.add(world);
                 reload();
@@ -173,10 +173,7 @@ public final class SyncScreen extends Screen {
         } else {
             state = job != null ? job.upload ? "up" : "down" : WorldSync.isOpen(world.folder()) ? "playing"
                     : world.record().changed() ? "changed" : "synced";
-            bx = right(g, mx, my, bx, y, "stop", Ore.Style.DARK, () -> {
-                WorldSync.turnOff(world.folder());
-                reload();
-            });
+            bx = right(g, mx, my, bx, y, "stop", Ore.Style.DARK, () -> confirmStop(world));
         }
         FaviconTexture picture = pictures.get(key(world));
         g.blit(picture == null ? NO_PICTURE : picture.textureLocation(), x + 4, y + 3, PICTURE, PICTURE, 0, 0, 64, 64, 64, 64);
@@ -245,6 +242,14 @@ public final class SyncScreen extends Screen {
         int w = font.width(label) + 14;
         button(g, mx, my, right - w, y + (ROW - 18) / 2, w, label, style, action);
         return right - w - 4;
+    }
+
+    private void confirmStop(WorldSync.World world) {
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            if (yes) WorldSync.turnOff(world.folder());
+            minecraft.setScreen(this);
+        }, Component.translatable("chainlink.sync.stop.title", world.name()), Component.translatable("chainlink.sync.stop.body"),
+                Component.translatable("chainlink.sync.stop"), Component.translatable("gui.cancel")));
     }
 
     private void confirmTrash(WorldSync.World world) {

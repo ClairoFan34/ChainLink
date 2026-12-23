@@ -274,7 +274,7 @@
   "chainlink.sync.browser.no": "Du wurdest nicht angemeldet. Versuche es in Minecraft noch einmal.",
   "chainlink.sync.none": "Noch keine Welten.",
   "chainlink.sync.on": "Synchronisieren",
-  "chainlink.sync.stop": "Beenden",
+  "chainlink.sync.stop": "Nicht mehr synchronisieren",
   "chainlink.sync.download": "Herunterladen",
   "chainlink.sync.delete": "Löschen",
   "chainlink.sync.delete.title": "%s in den Papierkorb von Google Drive verschieben?",
@@ -316,5 +316,8 @@
   "chainlink.sync.played.hours": "%s Std. %s Min. gespielt",
   "chainlink.sync.day": "Tag %s",
   "chainlink.sync.size": "%s auf der Festplatte",
-  "chainlink.sync.drive_size": "%s in Google Drive"
+  "chainlink.sync.drive_size": "%s in Google Drive",
+  "chainlink.sync.stop.title": "%s nicht mehr synchronisieren?",
+  "chainlink.sync.stop.body": "Die Welt bleibt auf diesem Computer, und die zuletzt hochgeladene Version bleibt in Google Drive. Was du ab jetzt hier spielst, wird nicht hochgeladen. Deine anderen Computer synchronisieren sie weiter.",
+  "chainlink.sync.state.stopped": "In Google Drive, Sync beendet"
 }

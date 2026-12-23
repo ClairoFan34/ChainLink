@@ -132,8 +132,9 @@ public final class WorldSync {
         }
     }
 
-    /** One row of the list. {@code folder} is null for a world that is only in Drive. {@code file} is null when it isn't there. */
-    public record World(Path folder, String name, SyncRecord record, DriveFile file) {}
+    /** One row of the list. {@code folder} is null for a world that is only in Drive. {@code file} is null when it isn't there.
+     * {@code stopped} is for one in Drive that a world on this computer was synced with before. */
+    public record World(Path folder, String name, SyncRecord record, DriveFile file, boolean stopped) {}
 
     public record Found(List<World> worlds, Problem problem) {}
 
@@ -166,10 +167,18 @@ public final class WorldSync {
         return world.resolve("chainlink").resolve("sync.txt");
     }
 
+    /** What {@link #recordFile} becomes when the player stops syncing, so they can continue with the same file in Drive. */
+    private static Path stoppedFile(Path world) {
+        return world.resolve("chainlink").resolve("sync-stopped.txt");
+    }
+
     /** Empty when the world isn't synced. */
     public static Optional<SyncRecord> record(Path world) {
+        return read(world, recordFile(world));
+    }
+
+    private static Optional<SyncRecord> read(Path world, Path f) {
         try {
-            Path f = recordFile(world);
             if (!Files.isRegularFile(f)) return Optional.empty();
             return Optional.of(SyncRecord.decode(Files.readString(f, StandardCharsets.UTF_8)));
         } catch (IOException | IllegalArgumentException e) {
@@ -553,14 +562,15 @@ public final class WorldSync {
                     problem = Problem.of(e);
                 }
             }
-            Set<String> here = new HashSet<>();
+            Set<String> here = new HashSet<>(), stopped = new HashSet<>();
             for (Path world : worldFolders(saves)) {
                 SyncRecord r = record(world).orElse(null);
                 if (r != null) here.add(r.fileId());
-                out.add(new World(world, nameOf(world), r, r == null ? null : drive.get(r.fileId())));
+                else read(world, stoppedFile(world)).ifPresent(old -> stopped.add(old.fileId()));
+                out.add(new World(world, nameOf(world), r, r == null ? null : drive.get(r.fileId()), false));
             }
             for (DriveFile f : drive.values()) {
-                if (!here.contains(f.id())) out.add(new World(null, f.name().replaceFirst("\\.zip$", ""), null, f));
+                if (!here.contains(f.id())) out.add(new World(null, f.name().replaceFirst("\\.zip$", ""), null, f, stopped.contains(f.id())));
             }
             out.sort(Comparator.comparing((World w) -> w.record() == null && w.file() == null)
                     .thenComparing(w -> w.name().toLowerCase(Locale.ROOT)));
@@ -647,14 +657,30 @@ public final class WorldSync {
     /** Starts syncing a world, and uploads it unless it's open. */
     public static void turnOn(Path world) {
         try {
-            write(world, SyncRecord.first());
-            if (!isWorldRunning(world)) upload(world);
-            else {
-                openFile = "";
+            // Synced before: it may have been played since, so it counts as changed. When Drive's version changed too,
+            // the player chooses.
+            SyncRecord r = read(world, stoppedFile(world)).map(SyncRecord::opened).orElseGet(SyncRecord::first);
+            write(world, r);
+            Files.deleteIfExists(stoppedFile(world));
+            if (!isWorldRunning(world)) {
+                if (r.fileId().isEmpty()) upload(world);
+                else run(world, true, WorldSync::continueSync);
+            } else {
+                openFile = r.fileId();
                 open = key(world);
             }
         } catch (IOException e) {
             LOG.error("Couldn't start syncing", e);
+        }
+    }
+
+    private static void continueSync(Job job) throws IOException {
+        try {
+            upload(job);
+        } catch (DriveException e) {
+            if (e.kind() != Kind.MISSING) throw e;
+            write(job.world, SyncRecord.first()); // deleted from Drive meanwhile, or another account
+            upload(job);
         }
     }
 
@@ -668,7 +694,12 @@ public final class WorldSync {
         Job job = job(world);
         if (job != null) job.cancel();
         try {
-            Files.deleteIfExists(recordFile(world));
+            // Before the first upload there is nothing in Drive to continue with.
+            if (record(world).filter(r -> !r.fileId().isEmpty()).isPresent()) {
+                Files.move(recordFile(world), stoppedFile(world), StandardCopyOption.REPLACE_EXISTING);
+            } else {
+                Files.deleteIfExists(recordFile(world));
+            }
             if (isOpen(world)) open = null;
         } catch (IOException e) {
             LOG.error("Couldn't stop syncing", e);
