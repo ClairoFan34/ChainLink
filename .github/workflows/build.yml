@@ -10,6 +10,13 @@ on:
     tags: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version to put in the jar, such as 0.1.0-alpha.9 (empty keeps the one in gradle.properties)
+        default: ''
+      pull_requests:
+        description: Open pull requests to include in this jar, such as "16 17". Nothing is merged on GitHub.
+        default: ''
 
 permissions:
   contents: read
@@ -32,6 +39,23 @@ jobs:
       NATIVES_RELEASE: ${{ vars.NATIVES_RELEASE || 'v0.1.0-alpha' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Test builds merge pull requests, which needs their history.
+          fetch-depth: ${{ inputs.pull_requests && '0' || '1' }}
+
+      - name: Include the chosen pull requests
+        if: inputs.pull_requests != ''
+        env:
+          PULL_REQUESTS: ${{ inputs.pull_requests }}
+        run: |
+          git config user.name "Chain Link test build"
+          git config user.email "actions@users.noreply.github.com"
+          for n in $PULL_REQUESTS; do
+            case "$n" in *[!0-9]*) echo "Not a pull request number: $n"; exit 1 ;; esac
+            git fetch -q origin "refs/pull/$n/head"
+            echo "Including #$n at $(git rev-parse FETCH_HEAD)"
+            git merge -q --no-edit FETCH_HEAD
+          done
 
       - uses: actions/setup-java@v4
         with:
@@ -54,9 +78,10 @@ jobs:
         env:
           # Empty when it isn't set, and in pull requests from forks. Then Google Drive is off in the jar.
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          VERSION: ${{ inputs.version }}
         run: |
           n="$RUNNER_TEMP/natives/chainlink/natives"
-          ./gradlew build --no-daemon \
+          ./gradlew build --no-daemon ${VERSION:+"-Pmod_version=$VERSION"} \
             "-PdiscordSdkDll=$n/windows-x64/discord_partner_sdk.dll" \
             "-PdiscordSdkDylib=$n/macos/libdiscord_partner_sdk.dylib"
 
