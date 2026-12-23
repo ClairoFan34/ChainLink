@@ -47,6 +47,11 @@ public final class TokenStore {
         return new TokenStore("ChainLink/Webhook", "Chain Link (Minecraft mod): Discord channel webhook");
     }
 
+    /** The Google sign-in for keeping worlds in Drive. */
+    public static TokenStore google() {
+        return new TokenStore("ChainLink/Google", "Chain Link (Minecraft mod): Google sign-in");
+    }
+
     public static boolean supported() {
         return Platform.isWindows() || Platform.isMac();
     }
@@ -72,7 +77,7 @@ public final class TokenStore {
                 CredApi.INSTANCE.CredFree(p);
             }
         } catch (Throwable t) {
-            LOG.warn("Couldn't read the saved Discord sign-in ({})", t.getClass().getSimpleName());
+            LOG.warn("Couldn't read a saved sign-in ({})", t.getClass().getSimpleName());
             return Optional.empty();
         }
     }
@@ -101,10 +106,10 @@ public final class TokenStore {
             c.UserName = new WString("Chain Link");
             c.write();
             boolean ok = CredApi.INSTANCE.CredWriteW(c, 0);
-            if (!ok) LOG.warn("Couldn't save the Discord sign-in to Windows Credential Manager (error {})", Native.getLastError());
+            if (!ok) LOG.warn("Couldn't save a sign-in to Windows Credential Manager (error {})", Native.getLastError());
             return ok;
         } catch (Throwable t) {
-            LOG.warn("Couldn't save the Discord sign-in ({})", t.getClass().getSimpleName());
+            LOG.warn("Couldn't save a sign-in ({})", t.getClass().getSimpleName());
             return false;
         } finally {
             blob.clear();
@@ -121,7 +126,7 @@ public final class TokenStore {
         try {
             CredApi.INSTANCE.CredDeleteW(new WString(target), CRED_TYPE_GENERIC, 0);
         } catch (Throwable t) {
-            LOG.warn("Couldn't remove the saved Discord sign-in ({})", t.getClass().getSimpleName());
+            LOG.warn("Couldn't remove a saved sign-in ({})", t.getClass().getSimpleName());
         }
     }
 
@@ -224,7 +229,7 @@ public final class TokenStore {
                     CoreFoundation.INSTANCE.CFRelease(item);
                 }
             } catch (Throwable t) {
-                LOG.warn("Couldn't read the saved Discord sign-in ({})", t.getClass().getSimpleName());
+                LOG.warn("Couldn't read a saved sign-in ({})", t.getClass().getSimpleName());
                 return Optional.empty();
             }
         }
@@ -246,10 +251,10 @@ public final class TokenStore {
                     status = Security.INSTANCE.SecKeychainAddGenericPassword(null, svc.length, svc, ACCOUNT.length, ACCOUNT,
                             bytes.length, blob, null);
                 }
-                if (status != 0) LOG.warn("Couldn't save the Discord sign-in to the Keychain (status {})", status);
+                if (status != 0) LOG.warn("Couldn't save a sign-in to the Keychain (status {})", status);
                 return status == 0;
             } catch (Throwable t) {
-                LOG.warn("Couldn't save the Discord sign-in ({})", t.getClass().getSimpleName());
+                LOG.warn("Couldn't save a sign-in ({})", t.getClass().getSimpleName());
                 return false;
             } finally {
                 blob.clear();
@@ -266,7 +271,7 @@ public final class TokenStore {
                     CoreFoundation.INSTANCE.CFRelease(item);
                 }
             } catch (Throwable t) {
-                LOG.warn("Couldn't remove the saved Discord sign-in ({})", t.getClass().getSimpleName());
+                LOG.warn("Couldn't remove a saved sign-in ({})", t.getClass().getSimpleName());
             }
         }
     }

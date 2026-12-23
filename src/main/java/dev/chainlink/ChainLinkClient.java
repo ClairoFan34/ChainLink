@@ -1,6 +1,7 @@
 package dev.chainlink;
 
 import dev.chainlink.shared.SharedWorld;
+import dev.chainlink.sync.WorldSync;
 import dev.chainlink.shared.WorldCopies;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -88,7 +89,10 @@ public final class ChainLinkClient {
         NeoForge.EVENT_BUS.addListener(dev.chainlink.ui.Nicknames::onRenderNameTag);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStarted);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onServerStopping);
-        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> SharedWorld.onServerStopped(e.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            SharedWorld.onServerStopped(e.getServer());
+            WorldSync.onServerStopped(e.getServer());
+        });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> SharedWorld.onServerTick(e.getServer()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) SharedWorld.onPlayerJoined(p);
@@ -131,6 +135,7 @@ public final class ChainLinkClient {
         tickCounter = 0;
         Social.get().tick();
         WorldCopies.tick();
+        WorldSync.tick();
         OpenToFriendsScreen.PendingInvites.tick();
         try {
             dev.chainlink.share.ChannelPost.tick();
@@ -159,6 +164,7 @@ public final class ChainLinkClient {
     private static void onServerStarted(ServerStartedEvent event) {
         dev.chainlink.host.WorldAllowLists.onWorldLoaded(event.getServer());
         SharedWorld.onServerStarted(event.getServer());
+        WorldSync.onServerStarted(event.getServer());
     }
 
     private static void onServerStopping(ServerStoppingEvent event) {

@@ -51,6 +51,9 @@ jobs:
           ls -l chainlink/natives/windows-x64 chainlink/natives/macos
 
       - name: Build
+        env:
+          # Empty when it isn't set, and in pull requests from forks. Then Google Drive is off in the jar.
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           n="$RUNNER_TEMP/natives/chainlink/natives"
           ./gradlew build --no-daemon \

@@ -50,6 +50,13 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).
 - Friends you pick get the whole world, including everyone's inventories, so only pick people you trust. Copies are kept in `chainlink-worlds`, next to `saves`.
 
+### Sync my worlds
+- Keep your own worlds in your Google Drive and play them on your other computers. Under **Settings > My computers**, sign in with Google and press **Sync** next to a world. On the other computer, sign in with the same account and press **Download**.
+- A synced world uploads when you leave it, and Chain Link gets the newest version before you open it. The whole world is sent each time, as one zip.
+- You get a warning if the world is still open on another computer. If you played it on both, you choose which version to continue, and the other is kept as a backup under **Settings > Shared worlds**.
+- Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
+- **My computers** only shows in jars built with a Google client secret, such as the ones GitHub builds here once `GOOGLE_CLIENT_SECRET` is set.
+
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three switches, saved in `config/chainlink.properties`:
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list and to show the pop-up when you host.
@@ -87,7 +94,7 @@ You need JDK 21.
 gradlew.bat build      # Windows
 ```
 
-The jar ends up in `build/libs/`. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew runClient`.
+The jar ends up in `build/libs/`. Google Drive sync is off in it unless the environment variable `GOOGLE_CLIENT_SECRET` was set for the build, and anyone who has the jar can read that value. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew runClient`.
 
 Discord's Social SDK library is never committed to the repository. To bundle it into a release jar, pass its path when building:
 

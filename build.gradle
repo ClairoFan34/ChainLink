@@ -68,6 +68,25 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
 sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
+// Google sign-in for keeping worlds in Drive. The client ID is public. Google also gives desktop apps a "client
+// secret" that ends up in the jar; it is never committed. Pass it as the GOOGLE_CLIENT_SECRET environment variable
+// (a repository secret on GitHub) or as googleClientSecret in your own ~/.gradle/gradle.properties. Without it the
+// mod builds as usual, with everything about Drive hidden.
+var generateGoogleClient = tasks.register('generateGoogleClient') {
+    var id = google_client_id
+    var secret = (System.getenv('GOOGLE_CLIENT_SECRET') ?: project.findProperty('googleClientSecret') ?: '').toString().trim()
+    var out = layout.buildDirectory.dir('generated/sources/googleClient')
+    inputs.property 'id', id
+    inputs.property 'secretHash', secret.sha256() // so the secret itself isn't part of Gradle's records
+    outputs.dir out
+    doLast {
+        var file = out.get().file('chainlink/google-client.properties').asFile
+        file.parentFile.mkdirs()
+        file.setText("id=${id}\nsecret=${secret}\n", 'UTF-8')
+    }
+}
+sourceSets.main.resources.srcDir generateGoogleClient
+
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
 tasks.named('check') { dependsOn ':core:test' }

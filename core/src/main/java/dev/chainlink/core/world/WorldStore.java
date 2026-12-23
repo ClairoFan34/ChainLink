@@ -440,7 +440,7 @@ public final class WorldStore {
         }
     }
 
-    private static void deleteTree(Path folder) {
+    static void deleteTree(Path folder) {
         if (!Files.isDirectory(folder)) return;
         try {
             Files.walkFileTree(folder, new SimpleFileVisitor<>() {

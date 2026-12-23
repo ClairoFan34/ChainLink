@@ -73,7 +73,7 @@ public final class WorldCopies {
         return FMLPaths.GAMEDIR.get().resolve("chainlink-worlds");
     }
 
-    static WorldStore store(UUID world) {
+    public static WorldStore store(UUID world) {
         return STORES.computeIfAbsent(world, id -> new WorldStore(root().resolve(id.toString()), Clock.systemUTC()));
     }
 
@@ -188,7 +188,7 @@ public final class WorldCopies {
         }
     }
 
-    static void setName(UUID world, String name) {
+    public static void setName(UUID world, String name) {
         remember(world, "name", name);
     }
 
