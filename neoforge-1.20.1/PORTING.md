@@ -3,8 +3,9 @@
 Delete this file when the port is finished.
 
 ## Done
-- This subproject builds against NeoForge `1.20.1-47.1.106` with Java 17 (ModDevGradle's `legacyforge` plugin). Only
-  Minecraft itself is set up. No Chain Link code is ported and there is no jar.
+- This subproject is set up for NeoForge `1.20.1-47.1.106` and Java 17 (ModDevGradle's `legacyforge` plugin). Preparing
+  Minecraft (`createMinecraftArtifacts`) got as far as compiling it, but was cut off by a time limit and never seen to
+  finish. No Chain Link code is ported and there is no jar.
 - NeoForge 1.20.1 still uses Forge's package names (`net.minecraftforge...`).
 - e4mc's newest 1.20.1 build is 6.2.3, published for the `forge` loader. Not tried yet on NeoForge 1.20.1.
 
