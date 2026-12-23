@@ -327,5 +327,13 @@
   "chainlink.sync.problem.missing": "This world isn't in the Google Drive you're signed in to. It may have been deleted, or be in another account.",
   "chainlink.sync.problem.other": "Something went wrong. Your world on this computer is safe. Check your free disk space and try again.",
   "chainlink.sync.problem.choose": "This world was also played on another computer. Open it to choose which version to continue.",
-  "chainlink.sync.sign_in.failed": "Google refused the sign-in. Try again. If it keeps happening, the reason is in Minecraft's log."
+  "chainlink.sync.sign_in.failed": "Google refused the sign-in. Try again. If it keeps happening, the reason is in Minecraft's log.",
+  "chainlink.sync.uploaded": "Uploaded %s",
+  "chainlink.sync.uploaded_from": "Uploaded %s from %s",
+  "chainlink.sync.last_played": "Last played %s",
+  "chainlink.sync.played.minutes": "%s min played",
+  "chainlink.sync.played.hours": "%s h %s min played",
+  "chainlink.sync.day": "Day %s",
+  "chainlink.sync.size": "%s on disk",
+  "chainlink.sync.drive_size": "%s in Google Drive"
 }

@@ -102,6 +102,8 @@ class DriveClientTest {
     @Test
     void replacingKeepsTheSameFile() throws IOException {
         DriveFile one = upload(null, file(10), Map.of("version", "v1", "openBy", "me"));
+        assertEquals(4, drive.start(one, 4).length);
+        assertEquals(10, drive.start(one, 100).length);
         Map<String, String> notes = new HashMap<>(Map.of("version", "v2"));
         notes.put("openBy", null);
         DriveFile two = upload(new DriveFileId(one.id()), file(11), notes);

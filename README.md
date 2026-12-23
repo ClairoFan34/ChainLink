@@ -53,6 +53,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 ### Sync my worlds
 - Keep your own worlds in your Google Drive and play them on your other computers. Under **Settings > My computers**, sign in with Google and press **Sync** next to a world. On the other computer, sign in with the same account and press **Download**.
 - A synced world uploads when you leave it, and Chain Link gets the newest version before you open it. The whole world is sent each time, as one zip.
+- The list shows each world's picture, play time, game mode and last upload, also for worlds that are only in Drive. Hover over one for its day, size and Minecraft version, and which computer uploaded it.
 - You get a warning if the world is still open on another computer. If you played it on both, you choose which version to continue, and the other is kept as a backup under **Settings > Shared worlds**.
 - Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
 - **My computers** only shows in jars built with a Google client secret, such as the ones GitHub builds here once `GOOGLE_CLIENT_SECRET` is set.

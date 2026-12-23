@@ -1,5 +1,6 @@
 package dev.chainlink.sync;
 
+import com.google.gson.JsonParser;
 import dev.chainlink.core.drive.DriveClient;
 import dev.chainlink.core.drive.DriveClient.DriveFile;
 import dev.chainlink.core.drive.DriveClient.DriveFileId;
@@ -10,6 +11,7 @@ import dev.chainlink.core.drive.SyncRecord.Plan;
 import dev.chainlink.core.drive.SyncRecord.Step;
 import dev.chainlink.core.mods.ModCheck;
 import dev.chainlink.core.mods.ModSet;
+import dev.chainlink.core.world.WorldPreview;
 import dev.chainlink.core.world.WorldStore;
 import dev.chainlink.core.world.WorldSwap;
 import dev.chainlink.core.world.WorldVersion;
@@ -23,10 +25,12 @@ import net.minecraft.FileUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
@@ -38,10 +42,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,6 +59,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -124,7 +132,7 @@ public final class WorldSync {
         }
     }
 
-    /** One row of the list. {@code folder} is null for a world that is only in Drive, {@code file} for one that isn't. */
+    /** One row of the list. {@code folder} is null for a world that is only in Drive. {@code file} is null when it isn't there. */
     public record World(Path folder, String name, SyncRecord record, DriveFile file) {}
 
     public record Found(List<World> worlds, Problem problem) {}
@@ -358,6 +366,7 @@ public final class WorldSync {
                 Path f = job.world.resolve("chainlink").resolve(name);
                 if (Files.isRegularFile(f)) ours.put(name, Files.readString(f, StandardCharsets.UTF_8));
             }
+            ours.put(WorldZip.PREVIEW, readPreview(job.world).encode());
             // Packing is quick next to sending, so it gets the first tenth of the bar.
             long size = Math.max(1, WorldZip.size(job.world));
             WorldZip.pack(job.world, zip, ours, n -> job.percent = (int) (n * 10 / size), () -> job.cancelled);
@@ -366,6 +375,8 @@ public final class WorldSync {
             notes.put(SyncRecord.KIND, SyncRecord.KIND_VALUE);
             notes.put(SyncRecord.WORLD, r.version().world().toString());
             notes.put(SyncRecord.VERSION, r.version().id());
+            notes.put(SyncRecord.UPLOADED_AT, Long.toString(System.currentTimeMillis()));
+            notes.put(SyncRecord.UPLOADED_BY, computerName());
             notes.put(SyncRecord.OPEN_BY, null);
             notes.put(SyncRecord.OPEN_NAME, null);
             notes.put(SyncRecord.OPEN_AT, null);
@@ -394,7 +405,7 @@ public final class WorldSync {
     public record Check(Plan plan, DriveFile file) {}
 
     /** Looks at Drive. Completes on the client thread; {@code problem} is given instead when that doesn't work. */
-    public static void check(Path world, java.util.function.BiConsumer<Check, Problem> then) {
+    public static void check(Path world, BiConsumer<Check, Problem> then) {
         later(() -> {
             SyncRecord r = record(world).orElseThrow(() -> new IOException("Not synced"));
             if (r.fileId().isEmpty()) return new Check(new Plan(Step.PLAY, SyncRecord.Elsewhere.NO, ""), null);
@@ -404,7 +415,7 @@ public final class WorldSync {
         }, then);
     }
 
-    private static <T> void later(Callable<T> work, java.util.function.BiConsumer<T, Problem> then) {
+    private static <T> void later(Callable<T> work, BiConsumer<T, Problem> then) {
         CompletableFuture.supplyAsync(() -> {
             try {
                 GoogleAccount.load();
@@ -529,28 +540,108 @@ public final class WorldSync {
         Path saves = saves();
         later(() -> {
             List<World> out = new ArrayList<>();
-            Set<String> here = new HashSet<>();
-            for (Path world : worldFolders(saves)) {
-                SyncRecord r = record(world).orElse(null);
-                if (r != null) here.add(r.fileId());
-                out.add(new World(world, nameOf(world), r, null));
-            }
+            Map<String, DriveFile> drive = new LinkedHashMap<>();
             Problem problem = null;
             GoogleAccount.readAddress();
             if (GoogleAccount.signedIn()) {
                 try {
                     for (DriveFile f : GoogleAccount.drive().list(SyncRecord.KIND, SyncRecord.KIND_VALUE)) {
-                        if (!here.contains(f.id())) out.add(new World(null, f.name().replaceFirst("\\.zip$", ""), null, f));
+                        drive.put(f.id(), f);
                     }
                 } catch (DriveException e) {
                     LOG.warn("Couldn't list the worlds in Drive: {}", e.getMessage());
                     problem = Problem.of(e);
                 }
             }
+            Set<String> here = new HashSet<>();
+            for (Path world : worldFolders(saves)) {
+                SyncRecord r = record(world).orElse(null);
+                if (r != null) here.add(r.fileId());
+                out.add(new World(world, nameOf(world), r, r == null ? null : drive.get(r.fileId())));
+            }
+            for (DriveFile f : drive.values()) {
+                if (!here.contains(f.id())) out.add(new World(null, f.name().replaceFirst("\\.zip$", ""), null, f));
+            }
             out.sort(Comparator.comparing((World w) -> w.record() == null && w.file() == null)
                     .thenComparing(w -> w.name().toLowerCase(Locale.ROOT)));
             return new Found(out, problem);
         }, (found, problem) -> then.accept(found == null ? new Found(List.of(), problem) : found));
+    }
+
+    /** What the list shows about a world. {@code picture} is a PNG, or null. */
+    public record Preview(WorldPreview about, byte[] picture) {}
+
+    private static final Preview UNKNOWN = new Preview(WorldPreview.NONE, null);
+    /** Starts of zips, which only change with a new version. Worker. */
+    private static final Map<String, Preview> IN_DRIVE = new HashMap<>();
+
+    /** Reads the previews one by one, giving each on the client thread as it's ready. Stops when {@code wanted} is false. */
+    public static void previews(List<World> worlds, BooleanSupplier wanted, BiConsumer<World, Preview> each) {
+        for (World world : worlds) {
+            WORKER.execute(() -> {
+                if (!wanted.getAsBoolean()) return;
+                Preview p;
+                try {
+                    p = world.folder() != null ? new Preview(readPreview(world.folder()), picture(world.folder())) : inDrive(world.file());
+                } catch (IOException | RuntimeException e) {
+                    LOG.debug("No preview of {}: {}", world.name(), e.toString());
+                    p = UNKNOWN;
+                }
+                Preview ready = p;
+                Minecraft.getInstance().execute(() -> each.accept(world, ready));
+            });
+        }
+    }
+
+    private static Preview inDrive(DriveFile file) throws IOException {
+        String key = file.id() + " " + file.md5();
+        Preview known = IN_DRIVE.get(key);
+        if (known != null) return known;
+        WorldZip.Head head = WorldZip.head(GoogleAccount.drive().start(file, WorldZip.HEAD));
+        Preview p = new Preview(WorldPreview.decode(head.preview()), head.picture());
+        IN_DRIVE.put(key, p);
+        return p;
+    }
+
+    private static byte[] picture(Path world) throws IOException {
+        Path f = world.resolve(WorldZip.PICTURE);
+        return Files.isRegularFile(f) && Files.size(f) <= WorldZip.HEAD ? Files.readAllBytes(f) : null;
+    }
+
+    private static WorldPreview readPreview(Path world) throws IOException {
+        CompoundTag data;
+        try {
+            data = NbtIo.readCompressed(world.resolve("level.dat"), NbtAccounter.unlimitedHeap()).getCompound("Data");
+        } catch (IOException | RuntimeException e) {
+            data = new CompoundTag();
+        }
+        String mode = data.getBoolean("hardcore") ? "hardcore"
+                : data.contains("GameType") ? GameType.byId(data.getInt("GameType")).getName() : "";
+        long day = data.contains("DayTime") ? data.getLong("DayTime") / 24000 + 1 : 0;
+        return new WorldPreview(played(world), day, mode, data.getCompound("Version").getString("Name"),
+                data.getLong("LastPlayed"), WorldZip.size(world));
+    }
+
+    /** The player's own play time from the game's statistics, in seconds. 0 when they haven't played here. */
+    private static long played(Path world) {
+        Path f = world.resolve("stats").resolve(Minecraft.getInstance().getUser().getProfileId() + ".json");
+        if (!Files.isRegularFile(f)) return 0;
+        try {
+            return JsonParser.parseString(Files.readString(f)).getAsJsonObject().getAsJsonObject("stats")
+                    .getAsJsonObject("minecraft:custom").get("minecraft:play_time").getAsLong() / 20;
+        } catch (IOException | RuntimeException none) {
+            return 0;
+        }
+    }
+
+    /** When a world was uploaded, in milliseconds, or 0. */
+    public static long uploadedAt(DriveFile file) {
+        try {
+            String at = file.notes().get(SyncRecord.UPLOADED_AT);
+            return at != null ? Long.parseLong(at) : Instant.parse(file.modified()).toEpochMilli();
+        } catch (RuntimeException e) {
+            return 0;
+        }
     }
 
     /** Starts syncing a world, and uploads it unless it's open. */

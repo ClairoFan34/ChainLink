@@ -66,4 +66,29 @@ class WorldZipTest {
         assertThrows(IOException.class, () -> WorldZip.unpack(zip, dir.resolve("out"), () -> true));
         assertFalse(Files.exists(dir.resolve("out")));
     }
+
+    @Test
+    void previewAndPictureAreAtTheStart() throws IOException {
+        Path w = world(), zip = dir.resolve("w.zip");
+        byte[] picture = new byte[9000];
+        new java.util.Random(1).nextBytes(picture);
+        Files.write(w.resolve("icon.png"), picture);
+        byte[] big = new byte[300_000];
+        new java.util.Random(2).nextBytes(big);
+        Files.write(w.resolve("a.dat"), big);
+        WorldPreview p = new WorldPreview(7200, 12, "hardcore", "1.21.1", 5, 6);
+        WorldZip.pack(w, zip, Map.of(WorldZip.PREVIEW, p.encode(), "allowed.json", "x".repeat(100)), n -> {}, () -> false);
+        byte[] all = Files.readAllBytes(zip);
+        WorldZip.Head head = WorldZip.head(java.util.Arrays.copyOf(all, WorldZip.HEAD));
+        assertEquals(p, WorldPreview.decode(head.preview()));
+        assertArrayEquals(picture, head.picture());
+        assertNull(WorldZip.head(java.util.Arrays.copyOf(all, 2000)).picture());
+        assertEquals("", WorldZip.head(new byte[50]).preview());
+        assertEquals(2, WorldZip.unpack(zip, dir.resolve("out"), () -> false).size());
+    }
+
+    @Test
+    void damagedPreviewCountsAsUnknown() {
+        assertEquals(WorldPreview.NONE, WorldPreview.decode("played=x\nday=-4\nmode=evil\n\u0000"));
+    }
 }

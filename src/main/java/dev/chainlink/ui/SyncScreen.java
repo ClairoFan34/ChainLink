@@ -1,24 +1,40 @@
 package dev.chainlink.ui;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.chainlink.core.drive.DriveException;
+import dev.chainlink.core.drive.SyncRecord;
+import dev.chainlink.core.world.WorldPreview;
+import dev.chainlink.shared.WorldCopies;
 import dev.chainlink.sync.GoogleAccount;
 import dev.chainlink.sync.WorldSync;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 
+import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Google sign-in, and which of the player's own worlds are kept in their Google Drive for their other computers. */
 public final class SyncScreen extends Screen {
-    private static final int ROW = 24, PAD = 8;
+    private static final int ROW = 46, PICTURE = 40, PAD = 8;
+    private static final ResourceLocation NO_PICTURE = ResourceLocation.withDefaultNamespace("textures/misc/unknown_server.png");
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
+    private final Map<String, WorldSync.Preview> previews = new HashMap<>();
+    private final Map<String, FaviconTexture> pictures = new HashMap<>();
+    private boolean closed;
+    private int reloads;
     private WorldSync.Found found;
     private int scroll, ticks;
     private boolean working;
@@ -32,11 +48,39 @@ public final class SyncScreen extends Screen {
 
     @Override
     protected void init() {
+        closed = false;
         reload();
     }
 
     private void reload() {
-        WorldSync.list(f -> found = f);
+        int now = ++reloads;
+        WorldSync.list(f -> {
+            found = f;
+            WorldSync.previews(f.worlds(), () -> !closed && now == reloads, (world, preview) -> show(key(world), preview));
+        });
+    }
+
+    private static String key(WorldSync.World world) {
+        return world.folder() != null ? "here " + world.folder() : "drive " + world.file().id();
+    }
+
+    private void show(String key, WorldSync.Preview preview) {
+        previews.put(key, preview);
+        if (closed || preview.picture() == null) return;
+        try {
+            pictures.computeIfAbsent(key, k -> FaviconTexture.forWorld(minecraft.getTextureManager(), "chainlink-sync " + k))
+                    .upload(NativeImage.read(preview.picture()));
+        } catch (IOException | RuntimeException e) {
+            // Not a picture Minecraft can show, so the row keeps the question mark.
+        }
+    }
+
+    /** Also when the delete question opens. The pictures are read again afterwards. */
+    @Override
+    public void removed() {
+        closed = true;
+        pictures.values().forEach(FaviconTexture::close);
+        pictures.clear();
     }
 
     @Override
@@ -134,17 +178,72 @@ public final class SyncScreen extends Screen {
                 reload();
             });
         }
-        int tw = bx - x - 10;
-        g.drawString(font, Ore.fit(font, world.name(), tw), x + 6, y + 3, Ore.WHITE, false);
-        Component text = Component.translatable("chainlink.sync.state." + state, job == null ? 0 : job.percent());
-        g.drawString(font, Ore.fit(font, text.getString(), tw), x + 6, y + 13, Ore.MUTED, false);
+        FaviconTexture picture = pictures.get(key(world));
+        g.blit(picture == null ? NO_PICTURE : picture.textureLocation(), x + 4, y + 3, PICTURE, PICTURE, 0, 0, 64, 64, 64, 64);
+
+        WorldSync.Preview preview = previews.get(key(world));
+        WorldPreview about = preview == null ? WorldPreview.NONE : preview.about();
+        Component stateText = Component.translatable("chainlink.sync.state." + state, job == null ? 0 : job.percent());
+        List<String> facts = new ArrayList<>();
+        if (about.played() > 0) facts.add(played(about).getString());
+        if (!about.mode().isEmpty()) facts.add(mode(about).getString());
+        long uploaded = world.file() == null ? 0 : WorldSync.uploadedAt(world.file());
+        Component when = uploaded > 0 ? Component.translatable("chainlink.sync.uploaded", when(uploaded))
+                : about.lastPlayed() > 0 ? Component.translatable("chainlink.sync.last_played", when(about.lastPlayed())) : Component.empty();
+        int tx = x + PICTURE + 10, tw = bx - tx - 4, ty = y + 4;
+        g.drawString(font, Ore.fit(font, world.name(), tw), tx, ty, Ore.WHITE, false);
+        for (String line : new String[]{String.join(", ", facts), when.getString(), stateText.getString()}) {
+            if (line.isEmpty()) continue;
+            ty += 10;
+            g.drawString(font, Ore.fit(font, line, tw), tx, ty, Ore.MUTED, false);
+        }
+        if (Ore.inside(mx, my, x, y, bx - x, ROW)) setTooltipForNextRenderPass(details(world, about, uploaded, stateText));
+    }
+
+    /** Everything known about a world, for the hover text. */
+    private List<FormattedCharSequence> details(WorldSync.World world, WorldPreview about, long uploaded, Component state) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.literal(world.name()));
+        lines.add(state);
+        if (about.played() > 0) lines.add(played(about));
+        if (!about.mode().isEmpty()) lines.add(mode(about));
+        if (about.day() > 0) lines.add(Component.translatable("chainlink.sync.day", about.day()));
+        if (!about.version().isEmpty()) lines.add(Component.literal("Minecraft " + about.version()));
+        if (world.folder() != null && about.size() > 0) lines.add(Component.translatable("chainlink.sync.size", WorldCopies.size(about.size())));
+        if (about.lastPlayed() > 0) lines.add(Component.translatable("chainlink.sync.last_played", when(about.lastPlayed())));
+        if (uploaded > 0) {
+            String by = world.file().notes().getOrDefault(SyncRecord.UPLOADED_BY, "");
+            lines.add(by.isEmpty() ? Component.translatable("chainlink.sync.uploaded", when(uploaded))
+                    : Component.translatable("chainlink.sync.uploaded_from", when(uploaded), by));
+            lines.add(Component.translatable("chainlink.sync.drive_size", WorldCopies.size(world.file().size())));
+        }
+        List<FormattedCharSequence> out = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            Component line = i == 0 ? lines.get(i) : lines.get(i).copy().withStyle(ChatFormatting.GRAY);
+            out.addAll(font.split(line, 260));
+        }
+        return out;
+    }
+
+    private static Component played(WorldPreview about) {
+        long minutes = about.played() / 60;
+        return minutes < 60 ? Component.translatable("chainlink.sync.played.minutes", minutes)
+                : Component.translatable("chainlink.sync.played.hours", minutes / 60, minutes % 60);
+    }
+
+    private static Component mode(WorldPreview about) {
+        return Component.translatable("selectWorld.gameMode." + about.mode());
+    }
+
+    private static String when(long at) {
+        return CopiesScreen.when(Instant.ofEpochMilli(at));
     }
 
     /** A button that ends at {@code right}. Returns where the next one ends. */
     private int right(GuiGraphics g, int mx, int my, int right, int y, String key, Ore.Style style, Runnable action) {
         Component label = Component.translatable("chainlink.sync." + key);
         int w = font.width(label) + 14;
-        button(g, mx, my, right - w, y + 2, w, label, style, action);
+        button(g, mx, my, right - w, y + (ROW - 18) / 2, w, label, style, action);
         return right - w - 4;
     }
 
