@@ -2,7 +2,7 @@
 
 Play your singleplayer Minecraft world with your Discord friends.
 
-Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, pop-ups when a friend is hosting, and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
+Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, pop-ups when a friend is hosting, backup copies of shared worlds, and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
 
 > **Alpha.** This is an early test build. Some features haven't been tried in the game by many people yet. Please report anything that breaks.
 
@@ -13,19 +13,25 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Windows** or **macOS**
 - A Discord account, for the friends list and pop-ups (optional: copying the join link works without Discord)
 
+## Download
+
+Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.10**.
+
+Everyone who uses Chain Link in your group should have the same version. If you're updating, take the old Chain Link jar out of `mods` first.
+
 ## Install
 
 1. Install NeoForge 21.1.x for Minecraft 1.21.1.
 2. Download e4mc 6.x for NeoForge 1.21.1 from [Modrinth](https://modrinth.com/mod/e4mc) and put it in your `mods` folder.
-3. Download `chainlink-0.1.0-alpha.jar` from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
+3. Download the newest `chainlink-….jar` from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
 4. Start the game. Discord's library is built into the release jar and unpacks itself the first time you sign in.
 
 ## Features
 
 ### Share your world
-- **Copy join link** from the pause menu. It works even when Discord is down.
-- **Open to friends**: pick friends, set the world rules (difficulty, PvP, keep inventory, sleeping), open the world and notify everyone you picked in one step.
-- **Hosting panel**: see who's allowed and who's in your world, remove people, copy the link, or **Close to friends** to shut the link while you keep playing.
+- **Open to friends** replaces Open to LAN in the pause menu. Pick friends, set the world rules (difficulty, PvP, keep inventory, sleeping), open the world and notify everyone you picked in one step. Minecraft's own LAN settings (Game Mode, Allow Commands and Port Number) are there too.
+- **Copy** the join link under **Your world** and send it to anyone you've allowed. It works even when Discord is down.
+- **Hosting panel**: see who's allowed and who's in your world, remove people, copy the link, or **Close to friends** to shut the link while you keep playing. You can open it again without reloading the world.
 
 ### Mod check
 - Before you join a friend's world, Chain Link compares your mods with the host's. If they don't match, it lists what to install, change or remove, with buttons to copy the list and open your mods folder. **Join anyway** skips it.
@@ -35,9 +41,10 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - The whitelist goes on before anyone can join, and Chain Link won't share the link while it's off.
 - Clear warnings if guests can use commands (Allow Cheats on) or if account checks are off (offline mode), with a one-click **Fix** where possible.
 - **Who can join**: add or remove players by Minecraft name. Removing someone disconnects them.
+- **Each world has its own list.** Minecraft shares one whitelist between all your worlds; Chain Link keeps one per world and puts it back when that world loads.
 
 ### Discord friends
-- **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons.
+- **Friends list** (press **K**): your friends with Chain Link, grouped into Playing, In Minecraft, Not in Minecraft and Offline, with their Minecraft skin heads and **Invite** and **Join** buttons. Switch to **Others** for Discord friends without Chain Link.
 - Friends stay on that list while they're offline, once your game has seen them playing with Chain Link.
 - **Offline or Invisible friends** can be allowed too: Open to friends lists every Discord friend, and **Add by Minecraft name** works for anyone. An Invisible friend needs the join link to get in, because Join doesn't work while they're Invisible.
 - **"Friend is hosting" pop-ups** with a Join button (press **J** in game) when a friend opens a world you're allowed to join. No Discord messages are sent. Both of you need Chain Link, signed in to Discord with Minecraft running; send anyone else the join link.
@@ -50,13 +57,14 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).
 - Friends you pick get the whole world, including everyone's inventories, so only pick people you trust. Copies are kept in `chainlink-worlds`, next to `saves`.
 
-### Sync my worlds
+### Sync my worlds (limited testing)
+- **Not open to everyone yet.** Google sign-in only works for Google accounts the developer has added as testers, and Google signs them out after 7 days. For everyone else, sign-in is refused. The rest of Chain Link works without it.
 - Keep your own worlds in your Google Drive and play them on your other computers. Under **Settings > My computers**, sign in with Google and press **Sync** next to a world. On the other computer, sign in with the same account and press **Download**.
 - A synced world uploads when you leave it, and Chain Link gets the newest version before you open it. The whole world is sent each time, as one zip.
 - The list shows each world's picture, play time, game mode and last upload, also for worlds that are only in Drive. Hover over one for its day, size and Minecraft version, and which computer uploaded it.
 - You get a warning if the world is still open on another computer. If you played it on both, you choose which version to continue, and the other is kept as a backup under **Settings > Shared worlds**.
 - Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
-- **My computers** only shows in jars built with a Google client secret, such as the ones GitHub builds here once `GOOGLE_CLIENT_SECRET` is set.
+- **My computers** only shows in jars built with a Google client secret, such as the release jars.
 
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three checkboxes, saved in `config/chainlink.properties`:
@@ -64,7 +72,7 @@ The **Settings** tab at the top of the Chain Link menu has three checkboxes, sav
 - **Pop up when a friend is hosting** (on by default). Off hides the pop-ups; friends' worlds still show in your lists.
 - **Allow invites from the Discord app** (off by default). Lets you send an invite to your open world from Discord itself. Pop-ups and Join don't need it.
 
-### Post to a Discord channel (in `main`, not yet in the 0.1.0-alpha download)
+### Post to a Discord channel
 - Paste a channel webhook and Chain Link posts the join link there when you click **Post link** or tick the box when opening your world. The webhook is stored in your password store and never shown.
 - If you play through Prism Launcher or MultiMC, Discord can start the game for you when you press Join on an invite someone sent from Discord itself while Minecraft is closed.
 
@@ -85,6 +93,10 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 - During play, copies are sent at about 0.5 MB a second for all friends together, so the first copy of a 1 GB world takes about 35 minutes. When you leave, they're sent as fast as your connection allows, up to 4 MB a second. It continues where it stopped if the friend leaves.
 - A friend who left before you, or whose copy you didn't wait for, gets the update the next time you play together. The same goes if your game crashes or you close its window.
 - Sign-in by players outside the developer team on Discord hasn't been tested yet.
+
+## Languages
+
+English, Spanish, French and German. Chain Link follows Minecraft's language setting.
 
 ## Building from source
 
@@ -108,6 +120,10 @@ gradlew.bat build -PdiscordSdkDll="D:/path/to/discord_partner_sdk.dll"
 ```
 
 To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4mc version from Modrinth's Maven.
+
+### Making a release
+
+Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.10`. GitHub builds and tests it on macOS and Windows and puts the jar in a draft pre-release, which you check and publish.
 
 ## Project layout
 

@@ -1,7 +1,8 @@
 name: Build jar
 
-# Builds the mod on macOS and Windows and keeps the jar as a workflow artifact (not a release).
+# Builds the mod on macOS and Windows and keeps the jar as a workflow artifact.
 # Download it from the run's Summary page, under Artifacts.
+# A version tag (v...) also puts the jar in a draft pre-release. Someone has to publish it.
 # A pull request into any branch builds through pull_request. Pushes only build on main and tags,
 # so that a commit on a pull request's branch isn't built twice.
 on:
@@ -114,3 +115,25 @@ jobs:
           name: chainlink-jar-${{ runner.os }}
           path: build/libs/chainlink-*.jar
           if-no-files-found: error
+
+  draft-release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chainlink-jar-Windows
+          path: jar
+
+      - name: Put the jar in a draft pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          jar="jar/chainlink-${GITHUB_REF_NAME#v}.jar"
+          [ -f "$jar" ] || { echo "mod_version doesn't match the tag $GITHUB_REF_NAME. Built: $(ls jar)"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --prerelease \
+            --title "Chain Link ${GITHUB_REF_NAME#v}" --notes "Draft. Add notes before publishing."
