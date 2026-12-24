@@ -2,13 +2,13 @@
 
 Play your singleplayer Minecraft world with your Discord friends.
 
-Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, pop-ups when a friend is hosting, backup copies of shared worlds, and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
+Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft 1.21.1, with a version for [Forge](https://files.minecraftforge.net/) 1.20.1. It builds on [e4mc](https://modrinth.com/mod/e4mc), which gives your world a public join address, and adds a Discord friends list, pop-ups when a friend is hosting, backup copies of shared worlds, and safety checks on top. Only the host needs it: friends without Chain Link can still join with the link.
 
 > **Alpha.** This is an early test build. Some features haven't been tried in the game by many people yet. Please report anything that breaks.
 
 ## Requirements
 
-- Minecraft **1.21.1** with **NeoForge 21.1.x**
+- Minecraft **1.21.1** with **NeoForge 21.1.x**, or Minecraft **1.20.1** with **Forge 47.x** (NeoForge 47.1.x for 1.20.1 works too)
 - **[e4mc](https://modrinth.com/mod/e4mc) 6.x**, installed separately. Chain Link needs it but doesn't include it.
 - **Windows** or **macOS**
 - A Discord account, for the friends list and pop-ups (optional: copying the join link works without Discord)
@@ -17,13 +17,18 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.10**.
 
+| Your game | Jar |
+| --- | --- |
+| NeoForge 1.21.1 | `chainlink-<version>.jar` |
+| Forge 1.20.1 | `chainlink-forge-1.20.1-<version>.jar` (new, in releases after 0.1.0-alpha.10) |
+
 Everyone who uses Chain Link in your group should have the same version. If you're updating, take the old Chain Link jar out of `mods` first.
 
 ## Install
 
-1. Install NeoForge 21.1.x for Minecraft 1.21.1.
-2. Download e4mc 6.x for NeoForge 1.21.1 from [Modrinth](https://modrinth.com/mod/e4mc) and put it in your `mods` folder.
-3. Download the newest `chainlink-….jar` from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
+1. Install NeoForge 21.1.x for Minecraft 1.21.1, or Forge 47.x for Minecraft 1.20.1.
+2. Download e4mc 6.x for the same loader and Minecraft version from [Modrinth](https://modrinth.com/mod/e4mc) and put it in your `mods` folder.
+3. Download the newest Chain Link jar for your game from [Releases](https://github.com/ClairoFan34/ChainLink/releases) and put it in the same `mods` folder.
 4. Start the game. Discord's library is built into the release jar and unpacks itself the first time you sign in.
 
 ## Features
@@ -88,6 +93,7 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 
 ## Known limits
 
+- Everyone in a world needs the same Minecraft version, so a 1.20.1 player can't join a 1.21.1 world. Copies and synced worlds from 1.21.1 can't be opened in 1.20.1 either, and Chain Link refuses them there instead of damaging them.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
 - Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.
@@ -101,14 +107,14 @@ English, Spanish, French and German. Chain Link follows Minecraft's language set
 
 ## Building from source
 
-You need JDK 21.
+You need JDK 21, and JDK 17 for the Forge 1.20.1 version. Gradle downloads JDK 17 if it isn't installed.
 
 ```sh
 ./gradlew build        # macOS
 gradlew.bat build      # Windows
 ```
 
-The jar ends up in `build/libs/`. Google Drive sync is off in it unless the environment variable `GOOGLE_CLIENT_SECRET` was set for the build, and anyone who has the jar can read that value. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew runClient`.
+The NeoForge 1.21.1 jar ends up in `build/libs/`, and the Forge 1.20.1 jar in `forge-1.20.1/build/libs/`. Google Drive sync is off in it unless the environment variable `GOOGLE_CLIENT_SECRET` was set for the build, and anyone who has the jar can read that value. Run the core tests with `./gradlew :core:test`, or start a dev client with `./gradlew :runClient` (1.21.1) or `./gradlew :forge-1.20.1:runClient`.
 
 Discord's Social SDK library is never committed to the repository. To bundle it into a release jar, pass its path when building:
 
@@ -124,12 +130,13 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ### Making a release
 
-Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.10`. GitHub builds and tests it on macOS and Windows and puts the jar in a draft pre-release, which you check and publish.
+Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.10`. GitHub builds and tests it on macOS and Windows and puts both jars in a draft pre-release, which you check and publish.
 
 ## Project layout
 
 - `core/` is plain Java with no Minecraft code: join addresses, safety rules, friend sections, friends' open worlds, webhooks, mod lists and shared worlds, with unit tests.
 - `src/main/java/dev/chainlink/` is the mod itself: the Discord bridge, e4mc bridge, screens and mixins.
+- `forge-1.20.1/` is the Forge 1.20.1 version. It builds from the same code: its `build.gradle` lists the small differences, and its own `src/` holds the files that really differ. If a change in the shared code no longer fits, the build stops and names the file and line to update.
 
 ## License
 

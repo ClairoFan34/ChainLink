@@ -1,8 +1,0 @@
-plugins {
-    id 'java-library'
-    id 'net.neoforged.moddev.legacyforge'
-}
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-legacyForge {
-    enable { neoForgeVersion = '1.20.1-47.1.106' }
-}

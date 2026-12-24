@@ -12,4 +12,4 @@ plugins {
 rootProject.name = 'chainlink'
 // Plain-Java logic with no Minecraft dependency, so it can be unit-tested anywhere.
 include 'core'
-include 'neoforge-1.20.1'
+include 'forge-1.20.1'

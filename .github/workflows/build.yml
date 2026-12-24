@@ -1,8 +1,9 @@
 name: Build jar
 
-# Builds the mod on macOS and Windows and keeps the jar as a workflow artifact.
+# Builds the mod on macOS and Windows and keeps its two jars as a workflow artifact: one for NeoForge 1.21.1
+# (chainlink-<version>.jar) and one for Forge 1.20.1 (chainlink-forge-1.20.1-<version>.jar).
 # Download it from the run's Summary page, under Artifacts.
-# A version tag (v...) also puts the jar in a draft pre-release. Someone has to publish it.
+# A version tag (v...) also puts the jars in a draft pre-release. Someone has to publish it.
 # A pull request into any branch builds through pull_request. Pushes only build on main and tags,
 # so that a commit on a pull request's branch isn't built twice.
 on:
@@ -61,7 +62,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          # 17 compiles the Forge 1.20.1 version. The last one, 21, runs Gradle.
+          java-version: |
+            17
+            21
           cache: gradle
 
       - name: Get Discord libraries from the release jar
@@ -103,17 +107,21 @@ jobs:
             *) echo "::warning::Google sign-in won't work in this jar. Google answered: $(printf '%s' "$answer" | tr -d '\r\n')" ;;
           esac
 
-      - name: Check the jar holds both Mac and Windows libraries
+      - name: Check that both jars hold the Mac and Windows libraries
         run: |
-          list=$(jar tf build/libs/chainlink-*.jar)
-          echo "$list" | grep -q 'chainlink/natives/windows-x64/discord_partner_sdk.dll' || { echo "Windows library missing"; exit 1; }
-          echo "$list" | grep -q 'chainlink/natives/macos/libdiscord_partner_sdk.dylib' || { echo "Mac library missing"; exit 1; }
-          echo "Both libraries are in the jar."
+          mkdir jars
+          cp build/libs/chainlink-*.jar forge-1.20.1/build/libs/chainlink-forge-1.20.1-*.jar jars/
+          for jar in jars/*.jar; do
+            list=$(jar tf "$jar")
+            echo "$list" | grep -q 'chainlink/natives/windows-x64/discord_partner_sdk.dll' || { echo "Windows library missing in $jar"; exit 1; }
+            echo "$list" | grep -q 'chainlink/natives/macos/libdiscord_partner_sdk.dylib' || { echo "Mac library missing in $jar"; exit 1; }
+            echo "Both libraries are in $jar."
+          done
 
       - uses: actions/upload-artifact@v4
         with:
           name: chainlink-jar-${{ runner.os }}
-          path: build/libs/chainlink-*.jar
+          path: jars/chainlink-*.jar
           if-no-files-found: error
 
   draft-release:
@@ -128,12 +136,13 @@ jobs:
           name: chainlink-jar-Windows
           path: jar
 
-      - name: Put the jar in a draft pre-release
+      - name: Put the jars in a draft pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           jar="jar/chainlink-${GITHUB_REF_NAME#v}.jar"
-          [ -f "$jar" ] || { echo "mod_version doesn't match the tag $GITHUB_REF_NAME. Built: $(ls jar)"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" "$jar" --verify-tag --draft --prerelease \
+          forge="jar/chainlink-forge-1.20.1-${GITHUB_REF_NAME#v}.jar"
+          [ -f "$jar" ] && [ -f "$forge" ] || { echo "mod_version doesn't match the tag $GITHUB_REF_NAME. Built: $(ls jar)"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$jar" "$forge" --verify-tag --draft --prerelease \
             --title "Chain Link ${GITHUB_REF_NAME#v}" --notes "Draft. Add notes before publishing."
