@@ -1,5 +1,6 @@
 package dev.chainlink.host;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -72,7 +73,7 @@ public final class AllowListScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if ((key == 257 || key == 335) && nameBox.isFocused()) { // Enter
+        if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && nameBox.isFocused()) { // Enter
             add();
             return true;
         }
@@ -89,18 +90,18 @@ public final class AllowListScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
+        g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFFFF);
         String world = HostSafety.server().map(srv -> srv.getWorldData().getLevelName()).orElseGet(() -> Component.translatable("chainlink.host.your_world").getString());
-        g.drawCenteredString(font, Component.translatable("chainlink.allow.subtitle", world), width / 2, 22, 0xAAAAAA);
+        g.drawCenteredString(font, Component.translatable("chainlink.allow.subtitle", world), width / 2, 22, 0xFFAAAAAA);
         List<HostSafety.Allowed> rows = HostSafety.allowed();
         int left = width / 2 - 150;
         int maxRows = Math.max(1, (height - 64 - 70) / ROW);
         int y = 64;
-        if (rows.isEmpty()) g.drawString(font, Component.translatable("chainlink.allow.empty"), left, y + 6, 0x888888);
+        if (rows.isEmpty()) g.drawString(font, Component.translatable("chainlink.allow.empty"), left, y + 6, 0xFF888888);
         for (int i = scroll; i < Math.min(rows.size(), scroll + maxRows); i++, y += ROW) {
-            g.drawString(font, rows.get(i).name(), left + 4, y + 6, 0xFFFFFF);
+            g.drawString(font, rows.get(i).name(), left + 4, y + 6, 0xFFFFFFFF);
         }
-        g.drawCenteredString(font, status, width / 2, height - 44, 0xFFFF55);
+        g.drawCenteredString(font, status, width / 2, height - 44, 0xFFFFFF55);
     }
 
     @Override

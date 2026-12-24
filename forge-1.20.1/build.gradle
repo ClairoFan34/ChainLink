@@ -87,31 +87,15 @@ def IN_FILE = [
         ],
         'ui/SharedGateScreen.java'  : [
                 'minecraft.createWorldOpenFlows().openWorld(ready'  : 'dev.chainlink.compat.OpenWorld.open(minecraft, ready',
-                'Component.translatable("chainlink.gate.failed")'   : 'dev.chainlink.compat.NewerWorld.whyNotOpened(problem)',
         ],
         'ui/SharedWorldEntries.java': [
                 'private Component about() {': '@Override\n        public boolean isSelectable() {\n            return true;\n        }\n\n        private Component about() {',
-        ],
-        'shared/HostedWorlds.java'  : [
-                // A copy from a newer Minecraft must not take the place of a world here.
-                'store.restore(check.copy(), fresh);': 'store.restore(check.copy(), fresh);\n            dev.chainlink.compat.NewerWorld.refuse(fresh);',
         ],
         'shared/WorldCopies.java'   : [
                 'import net.minecraft.network.protocol.common.custom.CustomPacketPayload;'                             : '',
                 'send(CustomPacketPayload message)'                                                                   : 'send(Object message)',
                 'var connection = Minecraft.getInstance().getConnection();'                                           : 'CopyMessages.toHost(message);',
                 'if (connection != null && connection.hasChannel(message.type())) connection.send(message);'           : '',
-                // A copy from a newer Minecraft must not become a world here.
-                'store(world.id()).restore(copy, folder);'                                                            : 'store(world.id()).restore(copy, folder);\n                dev.chainlink.compat.NewerWorld.refuseCopy(folder);',
-        ],
-        'ui/CopiesScreen.java'      : [
-                'Component.translatable("chainlink.copies.restore_failed")': 'dev.chainlink.compat.NewerWorld.whyNotRestored()',
-        ],
-        'sync/WorldSync.java'       : [
-                // Nor may one from Google Drive replace a world here.
-                'WorldVersion version = fetch(job, file, fresh);': 'WorldVersion version = fetch(job, file, fresh);\n                dev.chainlink.compat.NewerWorld.refuse(fresh);',
-                'FULL, MISSING, OTHER,'                          : 'FULL, MISSING, NEWER, OTHER,',
-                'return t instanceof DriveException d'           : 'return t instanceof dev.chainlink.compat.NewerWorld ? NEWER : t instanceof DriveException d',
         ],
         'host/HostSafety.java'      : [
                 'cache.getAsync(name).thenCompose(' : 'dev.chainlink.compat.Names.find(cache, name).thenCompose(',
@@ -120,15 +104,6 @@ def IN_FILE = [
         ],
         'mods/ModCheckScreen.java'  : [
                 'openPath(FMLPaths.MODSDIR.get())': 'openFile(FMLPaths.MODSDIR.get().toFile())',
-        ],
-        'mods/JoinCheck.java'       : [
-                // Mods can't be compared with a world on another Minecraft version.
-                'mods = StatusMods.read(ping.ask('                                 : 'mods = dev.chainlink.compat.OtherVersion.read(ping.ask(',
-                'SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS));': 'SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS), before);',
-                'Ask(ServerAddress address) {'                                     : 'Ask(ServerAddress address, Screen before) {\n            this.before = before;',
-                'private final ServerAddress address;'                             : 'private final ServerAddress address;\n        private final Screen before;',
-                'new Ask(address)'                                                 : 'new Ask(address, before)',
-                'import dev.chainlink.core.mods.StatusMods;'                       : '',
         ],
 ]
 

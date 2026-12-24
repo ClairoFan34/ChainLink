@@ -1,0 +1,336 @@
+// Chain Link for the newest Minecraft on NeoForge. It works like forge-1.20.1: most code is shared with the 1.21.1 version,
+// core/ as it is, and src/main/java of the main project with the small, mechanical differences in EVERYWHERE and IN_FILE
+// replaced below. A file in this folder's own src/main/java takes the place of the shared one with the same path, for the
+// parts that really differ.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+version = mod_version
+group = mod_group_id
+
+base { archivesName = "${mod_id}-neoforge-${newest_minecraft_version}" }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+neoForge {
+    version = newest_neo_version
+    runs {
+        client { client() }
+    }
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+// What only has another name or shape in the newest Minecraft, in any shared file. The first match wins, so longer names
+// come first.
+def EVERYWHERE = [
+        'net.minecraft.client.gui.GuiGraphics'               : 'net.minecraft.client.gui.GuiGraphicsExtractor',
+        'GuiGraphics g'                                      : 'GuiGraphicsExtractor g',
+        'net.minecraft.client.resources.PlayerSkin'          : 'net.minecraft.world.entity.player.PlayerSkin',
+        'net.minecraft.resources.ResourceLocation'           : 'net.minecraft.resources.Identifier',
+        'ResourceLocation'                                   : 'Identifier',
+        'net.minecraft.Util;'                                : 'net.minecraft.util.Util;',
+        'net.minecraft.FileUtil;'                            : 'net.minecraft.util.FileUtil;',
+        ' extends Screen {'                                  : ' extends dev.chainlink.compat.NewScreen {',
+        '.drawString('                                       : '.text(',
+        '.drawCenteredString('                               : '.centeredText(',
+        '.renderOutline('                                    : '.outline(',
+        '.setScreen('                                        : '.gui.setScreen(',
+        'Minecraft.getInstance().screen'                     : 'Minecraft.getInstance().gui.screen()',
+        'minecraft.screen'                                   : 'minecraft.gui.screen()',
+        'mc.screen'                                          : 'mc.gui.screen()',
+        '.getToasts()'                                       : '.gui.toastManager()',
+        'gui.getChat().addMessage('                          : 'gui.hud.getChat().addClientSystemMessage(',
+        'SharedConstants.getCurrentVersion().getName()'      : 'SharedConstants.getCurrentVersion().name()',
+        'SharedConstants.getCurrentVersion().getProtocolVersion()': 'SharedConstants.getCurrentVersion().protocolVersion()',
+        'getDataVersion().getVersion()'                      : 'dataVersion().version()',
+        '.getGameProfile().getName()'                        : '.getGameProfile().name()',
+        '.getProfile().getName()'                            : '.getProfile().name()',
+        'isSingleplayerOwner(p.getGameProfile())'            : 'isSingleplayerOwner(p.nameAndId())',
+        'UI_BUTTON_CLICK, 1.0F)'                             : 'UI_BUTTON_CLICK)',
+        'mc.level.disconnect()'                              : 'mc.level.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)',
+        'mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")))': 'mc.disconnectWithSavingScreen()',
+        'mc.disconnect()'                                    : 'mc.disconnectWithProgressScreen()',
+        'getOverlay()'                                       : 'gui.overlay()',
+        'hostProfile.getId()'                                : 'hostProfile.id()',
+        '.getHolder('                                        : '.get(',
+        'Util.getPlatform().open'                            : 'com.mojang.blaze3d.Blaze3D.open',
+        '.registry().location()'                             : '.registry().identifier()',
+        'new ClickEvent(ClickEvent.Action.RUN_COMMAND, '     : 'new ClickEvent.RunCommand(',
+        'new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, ': 'new ClickEvent.CopyToClipboard(',
+        'new HoverEvent(HoverEvent.Action.SHOW_TEXT, '       : 'new HoverEvent.ShowText(',
+]
+
+// The same for what's inside brackets. NBT tells apart what's missing and what's empty now, which Chain Link doesn't need.
+def NBT = [
+        (~/\.getCompound\(/)                             : '.getCompoundOrEmpty(',
+        (~/\.getList\((.+?), Tag\.TAG_COMPOUND\)/)       : '.getListOrEmpty($1)',
+        (~/\.getString\(("\w+")\)/)                      : '.getStringOr($1, "")',
+        (~/\.getInt\(("\w+")\)/)                         : '.getIntOr($1, 0)',
+        (~/\.getLong\(("\w+")\)/)                        : '.getLongOr($1, 0)',
+        (~/\.getBoolean\(("\w+")\)/)                     : '.getBooleanOr($1, false)',
+        (~/(\w+)\.contains\(("\w+"), Tag\.TAG_STRING\)/): '$1.getString($2).isPresent()',
+        (~/(\w+)\.contains\(("\w+"), Tag\.TAG_ANY_NUMERIC\)/): '$1.getInt($2).isPresent()',
+        (~/\.getAllKeys\(\)/)                            : '.keySet()',
+]
+
+// Changes in one shared file. The build stops when one no longer matches: then look at what changed in the shared
+// file, and change the line here too (or give this folder its own copy of the file).
+def IN_FILE = [
+        'ChainLinkClient.java': [
+                '    public static final KeyMapping FRIENDS_KEY =': """    private static final KeyMapping.Category KEYS =
+            new KeyMapping.Category(net.minecraft.resources.Identifier.fromNamespaceAndPath("chainlink", "main"));
+
+    public static final KeyMapping FRIENDS_KEY =""",
+                'InputConstants.Type.KEYSYM': 'InputConstants.Type.KEYBOARD',
+                '"key.categories.chainlink"': 'KEYS',
+                '        event.register(FRIENDS_KEY);': '        event.registerCategory(KEYS);\n        event.register(FRIENDS_KEY);',
+                'mc.tell(': 'mc.schedule(',
+                // Minecraft's Open to LAN moved from the pause menu to the world options.
+                """            Button lan = findOpenToLanButton(event);
+            if (lan == null) return; // another mod moved it; Open to friends is still under Friends > Your world
+""": '',
+                '            event.removeListener(lan);\n': '',
+                'lan.getX(), lan.getY(), lan.getWidth(), lan.getHeight()': '6, 28, 100, 20',
+        ],
+        'e4mc/E4mcBridge.java': [
+                'if (click != null && click.getAction() == ClickEvent.Action.COPY_TO_CLIPBOARD) {': 'if (click instanceof ClickEvent.CopyToClipboard copy) {',
+                'click.getValue()': 'copy.value()',
+        ],
+        'mods/LocalMods.java': [
+                'DataPackRegistriesHooks.getSyncedCustomRegistries()': 'RegistryDataLoader.SYNCHRONIZED_REGISTRIES.stream().map(RegistryDataLoader.RegistryData::key)',
+                'net.neoforged.neoforge.registries.DataPackRegistriesHooks': 'net.minecraft.resources.RegistryDataLoader',
+                'key.location()': 'key.identifier()',
+                'return Files.isDirectory(file.findResource(folder, namespace));': """boolean[] found = {false};
+            file.getContents().visitContent(folder + "/" + namespace, (path, resource) -> found[0] = true);
+            return found[0];""",
+                'import java.nio.file.Files;\n': '',
+                '{@code ServerStatusPacketListenerImplMixin}': '{@code StatusResponseMixin}',
+        ],
+        'mods/ModCheckScreen.java': [
+                '.sayNow(': '.saySystemNow(',
+        ],
+        'host/AllowListScreen.java': [
+                'Minecraft.getInstance().tell(': 'Minecraft.getInstance().schedule(',
+        ],
+        'ui/ChannelScreen.java': [
+                'box.setFormatter(': 'box.addFormatter(',
+        ],
+        'ui/Nicknames.java': [
+                'onRenderNameTag(RenderNameTagEvent event)': 'onRenderNameTag(RenderNameTagEvent.CanRender event)',
+        ],
+        'ui/SharedWorldScreen.java': [
+                'minecraft.getGameProfile().getId()': 'minecraft.getGameProfile().id()',
+        ],
+        'ui/SyncScreen.java': [
+                'g.blit(picture == null ? NO_PICTURE : picture.textureLocation(), x + 4, y + 3, PICTURE, PICTURE, 0, 0, 64, 64, 64, 64)':
+                        'g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, picture == null ? NO_PICTURE : picture.textureLocation(), x + 4, y + 3, 0, 0, PICTURE, PICTURE, 64, 64, 64, 64)',
+                'setTooltipForNextRenderPass(details(world, about, uploaded, stateText))': 'g.setTooltipForNextFrame(details(world, about, uploaded, stateText), mx, my)',
+        ],
+        'host/HostSafety.java': [
+                'import com.mojang.authlib.GameProfile;': 'import dev.chainlink.compat.GuestAccess;\nimport dev.chainlink.compat.Profiles;\nimport net.minecraft.server.players.NameAndId;',
+                'import dev.chainlink.mixin.StoredUserEntryAccessor;\n': '',
+                'import net.minecraft.server.players.GameProfileCache;\n': '',
+                'list.setUsingWhiteList(true)': 'server.setUsingWhitelist(true)',
+                's.getPlayerList().setUsingWhiteList(true)': 's.setUsingWhitelist(true)',
+                's.kickUnlistedPlayers(s.createCommandSourceStack())': 's.kickUnlistedPlayers()',
+                'GameProfile host = Minecraft.getInstance().getGameProfile()': 'NameAndId host = Profiles.me()',
+                'host.getId()': 'host.id()',
+                '!server.publishServer(mode, commands, port)': '!GuestAccess.publish(server, mode, commands, port)',
+                'new SafetyCheck.State(list.isUsingWhitelist(), list.isAllowCommandsForAllPlayers(),': 'new SafetyCheck.State(server.isUsingWhitelist(), GuestAccess.guestsHaveCommands(server),',
+                """            PlayerList list = s.getPlayerList();
+            list.setAllowCommandsForAllPlayers(false);
+            for (ServerPlayer p : list.getPlayers()) list.sendPlayerPermissionLevel(p);
+""": '            GuestAccess.takeCommandsAway(s);\n',
+                '((StoredUserEntryAccessor) e).chainlink$getUser() instanceof GameProfile p': 'e.getUser() instanceof NameAndId p',
+                'p.getId()': 'p.id()',
+                'p.getName()': 'p.name()',
+                """        GameProfileCache cache = s.getProfileCache();
+        if (cache == null) return CompletableFuture.completedFuture(AddResult.FAILED);
+        return cache.getAsync(name)""": '        return Profiles.find(s, name)',
+                'GameProfile profile = found.get()': 'NameAndId profile = found.get()',
+                'wl.remove(e)': 'wl.remove(p)',
+        ],
+        'host/WorldAllowLists.java': [
+                'import com.mojang.authlib.GameProfile;': 'import dev.chainlink.compat.Profiles;\nimport net.minecraft.server.players.NameAndId;',
+                'import dev.chainlink.mixin.StoredUserEntryAccessor;\n': '',
+                '((StoredUserEntryAccessor) e).chainlink$getUser() instanceof GameProfile p': 'e.getUser() instanceof NameAndId p',
+                'p.getId()': 'p.id()',
+                'p.getName()': 'p.name()',
+                'wl.remove(e)': 'wl.remove(p)',
+                'new GameProfile(p.id(), p.name())': 'new NameAndId(p.id(), p.name())',
+                'GameProfile host = Minecraft.getInstance().getGameProfile()': 'NameAndId host = Profiles.me()',
+                'host.getId()': 'host.id()',
+        ],
+        // PvP is a rule of the world now, so it's kept like the others.
+        'host/WorldRules.java': [
+                'net.minecraft.world.level.GameRules;': 'net.minecraft.world.level.gamerules.GameRules;',
+                'server.isPvpAllowed()': 'rules.get(GameRules.PVP)',
+                'rules.getBoolean(GameRules.RULE_KEEPINVENTORY)': 'rules.get(GameRules.KEEP_INVENTORY)',
+                'rules.getInt(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE)': 'rules.get(GameRules.PLAYERS_SLEEPING_PERCENTAGE)',
+                'server.setPvpAllowed(pvp)': 'rules.set(GameRules.PVP, pvp, server)',
+                'rules.getRule(GameRules.RULE_KEEPINVENTORY).set(keepInventory, server)': 'rules.set(GameRules.KEEP_INVENTORY, keepInventory, server)',
+                'rules.getRule(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE).set(sleepPercent, server)': 'rules.set(GameRules.PLAYERS_SLEEPING_PERCENTAGE, sleepPercent, server)',
+        ],
+        'shared/SharedWorld.java': [
+                'player.server': 'player.level().getServer()',
+                'host.getName()': 'host.name()',
+                'profile.getId(), profile.getName()': 'profile.id(), profile.name()',
+        ],
+        'shared/HostedWorlds.java': [
+                // Whose things the player who opens the world gets. Without it, their own.
+                '        if (data.contains("Player")) {': """        if (data.contains("singleplayer_uuid")) {
+            data.remove("singleplayer_uuid");
+            NbtIo.writeCompressed(root, levelDat);
+        }
+        if (data.contains("Player")) {""",
+                'if (host.hasUUID("UUID")) {': 'java.util.Optional<UUID> id = host.read("UUID", net.minecraft.core.UUIDUtil.CODEC);\n            if (id.isPresent()) {',
+                'host.getUUID("UUID")': 'id.get()',
+        ],
+        'upgrade/OldItems.java': [
+                ' && list.getElementType() != Tag.TAG_STRING': '',
+        ],
+        'upgrade/OldWorld.java': [
+                'registry.key().location()': 'registry.key().identifier()',
+                // Everything whose files Minecraft now keeps in other places, such as 1.21.1.
+                'version >= NEW_ITEMS': '!net.minecraft.util.datafix.DataFixers.getFileFixer().requiresFileFixing(version)',
+                '            List<String> gone =': '            dev.chainlink.compat.ModsBefore.missing(root, all, missing);\n            List<String> gone =',
+        ],
+        'ui/FriendWorldEntries.java': [
+                'extends ServerSelectionList.Entry {': 'extends dev.chainlink.compat.ServerRow {\n        @Override\n        public void join() {}\n',
+                """            entries.removeIf(e -> e instanceof Row);
+            for (int i = 0; i < wanted.size(); i++) entries.add(i, wanted.get(i));
+""": '            dev.chainlink.compat.Rows.<ServerSelectionList.Entry>put(list, e -> e instanceof Row, wanted);\n',
+                '        void join() {': '        @Override\n        public void join() {',
+        ],
+        'ui/SharedWorldEntries.java': [
+                'import net.minecraft.client.gui.navigation.CommonInputs;\n': '',
+                'extends WorldSelectionList.Entry {': 'extends dev.chainlink.compat.WorldRow {',
+                """        entries.removeIf(e -> e instanceof Row);
+        for (int i = 0; i < wanted.size(); i++) entries.add(i, new Row(screen, wanted.get(i)));
+""": '        dev.chainlink.compat.Rows.<WorldSelectionList.Entry>put(list, e -> e instanceof Row, wanted.stream().map(w -> new Row(screen, w)).toList());\n',
+                """        public boolean keyPressed(int key, int scan, int modifiers) {
+            if (!CommonInputs.selected(key)) return false;
+            open();
+            return true;
+        }""": """        public void join() {
+            open();
+        }""",
+        ],
+        'ui/MenuHotkey.java': [
+                'matches(event.getKey(), event.getScanCode())': 'matches(event.getKeyEvent())',
+                'matches(event.getKeyCode(), event.getScanCode())': 'matches(event.getKeyEvent())',
+                'matchesMouse(event.getButton())': 'matchesMouse(event.getMouseButtonEvent())',
+        ],
+        'ui/OpenToFriendsScreen.java': [
+                'search.render(g, mx, my, 0)': 'search.extractRenderState(g)',
+        ],
+        'ui/Ore.java': [
+                'PlayerFaceRenderer.draw(': 'PlayerFaceExtractor.extractRenderState(',
+                'pose.pushPose()': 'pose.pushMatrix()',
+                'pose.popPose()': 'pose.popMatrix()',
+                '(size - 7 * scale) / 2, 0)': '(size - 7 * scale) / 2)',
+                'pose.scale(scale, scale, 1)': 'pose.scale(scale, scale)',
+        ],
+        'ui/OreToast.java': [
+                'import net.minecraft.client.gui.components.toasts.Toast;\n': '',
+                'import org.joml.Matrix4f;': 'import org.joml.Matrix3x2f;',
+                'implements Toast {': 'extends dev.chainlink.compat.NewToast {',
+                'ToastComponent': 'ToastManager',
+                'Matrix4f m = g.pose().last().pose()': 'Matrix3x2f m = g.pose()',
+                'm.m30()': 'm.m20()',
+                'm.m31()': 'm.m21()',
+        ],
+        'ui/PlayerHeads.java': [
+                'import com.mojang.authlib.yggdrasil.ProfileResult;\n': '',
+                """                    ProfileResult result = mc.getMinecraftSessionService().fetchProfile(uuid.get(), true);
+                    return Optional.ofNullable(result).map(ProfileResult::profile);
+""": '                    return mc.services().profileResolver().fetchById(uuid.get());\n',
+                'getOrLoad(profile.get())': 'get(profile.get()).thenApply(found -> found.orElse(null))',
+        ],
+]
+
+def sharedJava = rootProject.file('src/main/java')
+def ownJava = file('src/main/java')
+// These hook into parts of Minecraft that no longer exist. What replaces them has its own name in this folder.
+def GONE = ['dev/chainlink/mixin/DimensionDataStorageMixin.java', 'dev/chainlink/mixin/StoredUserEntryAccessor.java',
+            'dev/chainlink/mixin/PauseScreenMixin.java', 'dev/chainlink/mixin/JoinMultiplayerScreenMixin.java',
+            'dev/chainlink/mixin/ServerStatusPacketListenerImplMixin.java']
+def generated = layout.buildDirectory.dir('generated/sources/shared')
+def shareSources = tasks.register('shareSources', Sync) {
+    from sharedJava
+    def own = fileTree(ownJava).matching { include '**/*.java' }
+    def ownPaths = provider { own.collect { ownJava.toPath().relativize(it.toPath()).toString().replace('\\', '/') } as Set }
+    exclude GONE
+    exclude { !it.directory && ownPaths.get().contains(it.path) }
+    into generated
+    inputs.files(own).withPropertyName('own')
+    inputs.property 'everywhere', EVERYWHERE
+    inputs.property 'nbt', NBT.toString()
+    inputs.property 'inFile', IN_FILE.toString()
+    doLast {
+        def base = generated.get().dir('dev/chainlink').asFile
+        IN_FILE.each { path, changes ->
+            def f = new File(base, path)
+            def text = f.getText('UTF-8')
+            changes.each { from, to ->
+                if (!text.contains(from)) throw new GradleException("NeoForge ${newest_minecraft_version}: ${path} no longer has \"${from}\". Update IN_FILE in neoforge-26.4.1/build.gradle.")
+                text = text.replace(from, to)
+            }
+            f.setText(text, 'UTF-8')
+        }
+        base.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            def text = f.getText('UTF-8')
+            def now = EVERYWHERE.inject(text) { t, e -> t.replace(e.key, e.value) }
+            if (text.contains('import net.minecraft.nbt.')) now = NBT.inject(now) { t, e -> t.replaceAll(e.key, e.value) }
+            if (now != text) f.setText(now, 'UTF-8')
+        }
+    }
+}
+sourceSets.main.java.srcDir shareSources
+sourceSets.main.java.srcDir rootProject.file('core/src/main/java')
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def values = [
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version, mod_authors: mod_authors,
+            mod_description: mod_description, e4mc_version_range: e4mc_version_range, loader_version_range: loader_version_range,
+            minecraft_version_range: newest_minecraft_version_range, neo_version_range: newest_neo_version_range,
+    ]
+    inputs.properties values
+    expand values
+    from rootProject.file('src/main/templates')
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+// The same Google client as the main version, or none when the build has no secret.
+sourceSets.main.resources.srcDir rootProject.tasks.named('generateGoogleClient')
+
+tasks.named('processResources') {
+    from(rootProject.file('src/main/resources')) { exclude 'chainlink.mixins.json' }
+}
+
+dependencies {
+    // e4mc is a separate mod, only needed at runtime. The same property as in the main version.
+    if (project.hasProperty('e4mc_maven_version')) runtimeOnly "maven.modrinth:e4mc:${project.e4mc_maven_version}"
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('jar') {
+    // Discord's library goes in as in the main version. See its build.gradle.
+    [discordSdkDll: 'windows-x64', discordSdkDylib: 'macos'].each { name, folder ->
+        def lib = project.findProperty(name)
+        if (lib) from(file(lib)) { into "chainlink/natives/${folder}" }
+    }
+}

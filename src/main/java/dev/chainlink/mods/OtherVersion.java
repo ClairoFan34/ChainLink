@@ -1,4 +1,4 @@
-package dev.chainlink.compat;
+package dev.chainlink.mods;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -27,7 +27,7 @@ public final class OtherVersion {
         mc.execute(() -> {
             if (mc.screen != checking) return; // cancelled
             mc.setScreen(new DisconnectedScreen(before, CommonComponents.CONNECT_FAILED, Component.translatable(
-                    "chainlink_forge.other_version", theirs, SharedConstants.getCurrentVersion().getName())));
+                    "chainlink.mods.other_version", theirs, SharedConstants.getCurrentVersion().getName())));
         });
         return Optional.empty();
     }

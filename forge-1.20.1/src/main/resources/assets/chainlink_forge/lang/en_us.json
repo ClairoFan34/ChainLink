@@ -1,5 +1,0 @@
-{
-  "chainlink_forge.other_version": "This world is on Minecraft %s, and you're on %s. You both need the same version to play together.",
-  "chainlink.sync.problem.newer": "This world was last played in a newer Minecraft version, and opening it in this one would damage it. Play it on the computer with the newer version. Your world on this computer is unchanged.",
-  "chainlink_forge.newer_copy": "This copy needs a newer Minecraft version."
-}

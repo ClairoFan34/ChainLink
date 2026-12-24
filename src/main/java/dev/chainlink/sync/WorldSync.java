@@ -18,6 +18,7 @@ import dev.chainlink.core.world.WorldVersion;
 import dev.chainlink.core.world.WorldZip;
 import dev.chainlink.mods.LocalMods;
 import dev.chainlink.settings.ChainLinkSettings;
+import dev.chainlink.shared.NewerWorld;
 import dev.chainlink.shared.WorldCopies;
 import dev.chainlink.ui.OreToast;
 import dev.chainlink.ui.SyncUploadScreen;
@@ -115,12 +116,12 @@ public final class WorldSync {
     }
 
     public enum Problem {
-        OFFLINE, SIGNED_OUT, NOT_ALLOWED, FULL, MISSING, OTHER,
+        OFFLINE, SIGNED_OUT, NOT_ALLOWED, FULL, MISSING, NEWER, OTHER,
         /** Played on two computers: the player has to choose when they open it. */
         CHOOSE;
 
         static Problem of(Throwable t) {
-            return t instanceof DriveException d ? valueOf(d.kind().name()) : OTHER;
+            return t instanceof NewerWorld ? NEWER : t instanceof DriveException d ? valueOf(d.kind().name()) : OTHER;
         }
 
         public static Problem of(Kind k) {
@@ -450,6 +451,7 @@ public final class WorldSync {
             Path fresh = WorldSwap.fresh(job.world.getParent());
             try {
                 WorldVersion version = fetch(job, file, fresh);
+                NewerWorld.refuse(fresh);
                 if (had) {
                     for (String name : OURS) { // keep this computer's when the other one had none
                         Path theirs = fresh.resolve("chainlink").resolve(name), ours = job.world.resolve("chainlink").resolve(name);

@@ -1,5 +1,6 @@
 package dev.chainlink.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.chainlink.ChainLinkClient;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -9,7 +10,6 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,11 +62,11 @@ public final class MenuHotkey {
 
     private static void onKeyInGame(InputEvent.Key event) {
         if (!key().matches(event.getKey(), event.getScanCode())) return;
-        if (event.getAction() == GLFW.GLFW_REPEAT) {
+        if (event.getAction() == InputConstants.REPEAT) {
             // Minecraft counts repeats as presses: holding the key after closing the menu would open it again.
             while (key().consumeClick()) { }
         } else {
-            held = event.getAction() == GLFW.GLFW_PRESS;
+            held = event.getAction() == InputConstants.PRESS;
         }
     }
 

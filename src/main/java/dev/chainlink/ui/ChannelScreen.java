@@ -1,5 +1,6 @@
 package dev.chainlink.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.chainlink.core.share.Webhook;
 import dev.chainlink.share.ChannelPost;
 import net.minecraft.client.gui.GuiGraphics;
@@ -120,7 +121,7 @@ public final class ChannelScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if ((key == 257 || key == 335) && box.isFocused()) {
+        if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) && box.isFocused()) {
             save();
             return true;
         }

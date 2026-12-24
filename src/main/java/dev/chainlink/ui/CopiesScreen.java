@@ -3,6 +3,7 @@ package dev.chainlink.ui;
 import dev.chainlink.core.settings.Settings;
 import dev.chainlink.core.world.WorldStore;
 import dev.chainlink.settings.ChainLinkSettings;
+import dev.chainlink.shared.NewerWorld;
 import dev.chainlink.shared.WorldCopies;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -140,7 +141,7 @@ public final class CopiesScreen extends Screen {
         WorldCopies.restore(world, copy).thenAccept(name -> {
             busy = false;
             status = name.map(n -> Component.translatable("chainlink.copies.restored", n))
-                    .orElseGet(() -> Component.translatable("chainlink.copies.restore_failed"));
+                    .orElseGet(() -> NewerWorld.whyNotRestored());
         });
     }
 
