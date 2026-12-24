@@ -134,7 +134,9 @@ public final class HostSwitch {
         left = null;
         if (was == null || System.currentTimeMillis() - leftAt > JUST_LEFT_MS) return Optional.empty();
         if (!(reason.getContents() instanceof TranslatableContents t) || !HOST_GONE.contains(t.getKey())) return Optional.empty();
-        return Optional.of(new WaitingForHostScreen(was.world(), was.name(), was.host(), reason,
+        // The generic one is an internal error message.
+        Component shown = t.getKey().equals("disconnect.genericReason") ? Component.translatable("disconnect.lost") : reason;
+        return Optional.of(new WaitingForHostScreen(was.world(), was.name(), was.host(), shown,
                 Social.get().openingsOf(was.world())));
     }
 

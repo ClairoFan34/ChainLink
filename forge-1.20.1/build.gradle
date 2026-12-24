@@ -57,6 +57,7 @@ def IN_FILE = [
                 'ClientTickEvent.Post event) {'          : 'ClientTickEvent event) {\n        if (event.phase != TickEvent.Phase.END) return;',
                 '(ServerTickEvent.Post e) -> SharedWorld': '(TickEvent.ServerTickEvent e) -> {\n            if (e.phase == TickEvent.Phase.END) SharedWorld',
                 '.onServerTick(e.getServer()));'         : '.onServerTick(e.getServer());\n        });',
+                '.chainlink$getDetails().reason()'       : '.chainlink$getReason()',
         ],
         'ui/MenuHotkey.java'        : [
                 'event.wasClickHandled()'                             : 'event.wasHandled()',
@@ -73,6 +74,27 @@ def IN_FILE = [
                 'import net.neoforged.neoforge.network.PacketDistributor;': '',
                 'PacketDistributor.sendToPlayer('                         : 'CopyMessages.toPlayer(',
                 'p.connection.hasChannel(Offer.TYPE)'                     : 'CopyMessages.reaches(p)',
+                'p.connection.hasChannel(InWorld.TYPE)'                   : 'CopyMessages.canMove(p)',
+                'p.connection.hasChannel(HostAsk.TYPE)'                   : 'CopyMessages.canMove(p)',
+                'p.connection.hasChannel(Moving.TYPE)'                    : 'CopyMessages.canMove(p)',
+        ],
+        'shared/HostSwitch.java'    : [
+                'import net.minecraft.client.gui.screens.GenericMessageScreen;': 'import net.minecraft.client.gui.screens.GenericDirtMessageScreen;',
+                'mc.disconnect(new GenericMessageScreen('                      : 'mc.clearLevel(new GenericDirtMessageScreen(',
+                'else mc.disconnect();'                                        : 'else mc.clearLevel();',
+                'var connection = mc.getConnection();'                         : 'CopyMessages.toHost(new HostAnswer(yes));',
+                'if (connection != null && connection.hasChannel(HostAnswer.TYPE)) connection.send(new HostAnswer(yes));': '',
+        ],
+        'ui/SharedGateScreen.java'  : [
+                'minecraft.createWorldOpenFlows().openWorld(ready'  : 'dev.chainlink.compat.OpenWorld.open(minecraft, ready',
+                'Component.translatable("chainlink.gate.failed")'   : 'dev.chainlink.compat.NewerWorld.whyNotOpened(problem)',
+        ],
+        'ui/SharedWorldEntries.java': [
+                'private Component about() {': '@Override\n        public boolean isSelectable() {\n            return true;\n        }\n\n        private Component about() {',
+        ],
+        'shared/HostedWorlds.java'  : [
+                // A copy from a newer Minecraft must not take the place of a world here.
+                'store.restore(check.copy(), fresh);': 'store.restore(check.copy(), fresh);\n            dev.chainlink.compat.NewerWorld.refuse(fresh);',
         ],
         'shared/WorldCopies.java'   : [
                 'import net.minecraft.network.protocol.common.custom.CustomPacketPayload;'                             : '',

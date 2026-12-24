@@ -80,6 +80,15 @@ public final class WorldCopies {
         return STORES.computeIfAbsent(world, id -> new WorldStore(root().resolve(id.toString()), Clock.systemUTC()));
     }
 
+    /** Whether there can be copies of any world on this computer. Quick, so it can be asked while a screen opens. */
+    public static boolean any() {
+        try (var worlds = Files.list(root())) {
+            return worlds.findAny().isPresent();
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** A shared world with copies on this computer. */
     public record World(UUID id, String name, List<WorldStore.Copy> copies) {}
 

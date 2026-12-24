@@ -2,6 +2,7 @@ package dev.chainlink.ui;
 
 import dev.chainlink.shared.HostedWorlds;
 import dev.chainlink.shared.HostedWorlds.Offered;
+import dev.chainlink.shared.WorldCopies;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -54,6 +55,18 @@ public final class SharedWorldEntries {
         } catch (Throwable t) {
             LOG.debug("Could not list friends' shared worlds (ignored)", t);
         }
+    }
+
+    /** The player has no worlds. Creates one, unless there's a friend's to show. */
+    public static void withoutWorlds(Runnable create) {
+        if (!WorldCopies.any()) {
+            create.run();
+            return;
+        }
+        HostedWorlds.offered().whenComplete((found, failed) -> {
+            boolean none = failed != null || found.isEmpty();
+            if (none && Minecraft.getInstance().screen instanceof SelectWorldScreen) create.run();
+        });
     }
 
     private static void update(Screen screen, WorldSelectionList list, String filter) {

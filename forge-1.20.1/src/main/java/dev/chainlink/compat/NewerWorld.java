@@ -41,6 +41,11 @@ public final class NewerWorld extends IOException {
         }
     }
 
+    /** Why a friend's copy couldn't be opened. */
+    public static MutableComponent whyNotOpened(Throwable problem) {
+        return Component.translatable(problem instanceof NewerWorld ? "chainlink_forge.newer_copy" : "chainlink.gate.failed");
+    }
+
     /** Why restoring a copy just failed, for the list of copies. */
     public static MutableComponent whyNotRestored() {
         boolean newer = lastRefused;

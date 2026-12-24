@@ -14,7 +14,8 @@
     "PauseScreenMixin",
     "PlayerTabOverlayMixin",
     "StoredUserEntryAccessor",
-    "WorldOpenFlowsMixin"
+    "WorldOpenFlowsMixin",
+    "WorldSelectionListMixin"
   ],
   "injectors": {
     "defaultRequire": 0
