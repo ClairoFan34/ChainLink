@@ -286,20 +286,32 @@ public final class WorldStore {
     }
 
     /**
-     * Keeps the newest copy, the last copy of each of the {@code backups} versions before it, and everything set
-     * aside. Removes the rest, then the files nothing needs any more.
+     * Keeps the newest copy, the last copy of each of the {@code backups} sessions before it, and everything set
+     * aside. Removes the rest, then the files nothing needs any more. Copies made during play belong to the session
+     * they were made in, so they don't push out the backup from before it.
      *
      * @param inUse checksums still being sent to someone
      */
     public synchronized void prune(int backups, Collection<String> inUse) throws IOException {
         if (backups < 1) throw new IllegalArgumentException("Keep at least one backup");
-        Set<String> versions = new HashSet<>();
+        Set<String> sessions = new HashSet<>();
         for (Copy c : copies()) {
             if (c.separate()) continue;
-            boolean first = versions.add(c.version().id());
-            if (!first || versions.size() > backups + 1) Files.deleteIfExists(home.resolve(c.order() + ".copy"));
+            boolean first = sessions.add(session(c));
+            if (!first || sessions.size() > backups + 1) Files.deleteIfExists(home.resolve(c.order() + ".copy"));
         }
         removeUnused(new HashSet<>(inUse));
+    }
+
+    /** What the host wrote down, or the version when there's nothing to read: a synced world, or an older Chain Link. */
+    private String session(Copy c) {
+        try {
+            Optional<byte[]> info = read(c, SharedInfo.FILE, SharedInfo.MAX_BYTES);
+            if (info.isPresent()) return SharedInfo.decode(new String(info.get(), StandardCharsets.UTF_8)).session().toString();
+        } catch (IOException | IllegalArgumentException damaged) {
+            // counted by itself, so nothing is removed because of it
+        }
+        return c.version().id();
     }
 
     private void removeUnused(Set<String> keep) throws IOException {

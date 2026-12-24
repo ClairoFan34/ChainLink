@@ -82,6 +82,10 @@ public final class SharedWorld {
     private volatile boolean stopping;
     private boolean copying;
     private long nextCopyAt;
+    /** When the last copy was finished or given up on. The first one counts from when the world was opened. */
+    private long lastCopyAt = System.currentTimeMillis();
+    /** Written into every copy, see {@link SharedInfo#session}. */
+    private final UUID session = UUID.randomUUID();
     /** Members playing now who can get a copy, with their names. */
     private volatile Map<UUID, String> reachable = Map.of();
     private boolean leaving, leavingCopied, leavingFailed;
@@ -340,8 +344,21 @@ public final class SharedWorld {
         if (run != null && ticks % 5 == 0) handOverTick();
         if (ticks % 20 != 0) return;
         updateReachable(null);
-        if (latest != null || stopping || copying || reachable.isEmpty() || System.currentTimeMillis() < nextCopyAt) return;
-        findLatest();
+        if (stopping || copying || reachable.isEmpty() || System.currentTimeMillis() < nextCopyAt) return;
+        if (latest == null) findLatest();
+        else if (timeToCopy()) startCopy();
+    }
+
+    /**
+     * Whether friends' copies are due for an update during play, if the host turned that on. Waits until everyone has
+     * the one before, so a slow connection still gets a complete copy.
+     */
+    private boolean timeToCopy() {
+        int minutes = ChainLinkSettings.get().copyMinutes();
+        if (minutes == 0 || leaving || closing || run != null) return false;
+        if (System.currentTimeMillis() - lastCopyAt < TimeUnit.MINUTES.toMillis(minutes)) return false;
+        List<UUID> friends = reachable.keySet().stream().filter(this::wantsCopy).toList();
+        return !friends.isEmpty() && friends.stream().allMatch(id -> hasLatest(id) || stuck(id));
     }
 
     private void updateReachable(ServerPlayer gone) {
@@ -476,6 +493,7 @@ public final class SharedWorld {
             server.execute(() -> {
                 if (!stopping || current != this) paused.forEach(l -> l.noSave = false);
                 copying = false;
+                lastCopyAt = System.currentTimeMillis();
                 if (done == null) nextCopyAt = System.currentTimeMillis() + RETRY_MS;
                 else if (forRun != null && run == forRun) copiedFor(forRun, done, files);
                 else copied(done, files);
@@ -589,7 +607,7 @@ public final class SharedWorld {
             shared.members().forEach((id, name) -> add(members, id, name));
             WorldAllowLists.saved(server).forEach(p -> add(allowed, p.id(), p.name()));
             Files.writeString(folder.resolve(SharedInfo.FILE),
-                    new SharedInfo(host, members, allowed, LocalMods.get().forOthers().encode()).encode(), StandardCharsets.UTF_8);
+                    new SharedInfo(host, members, allowed, session, LocalMods.get().forOthers().encode()).encode(), StandardCharsets.UTF_8);
         } catch (IOException | RuntimeException e) {
             LOG.error("Couldn't write down who shares this world; friends can restore it but not host it", e);
         }

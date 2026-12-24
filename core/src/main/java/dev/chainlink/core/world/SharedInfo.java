@@ -18,9 +18,10 @@ import java.util.regex.Pattern;
  * @param host    who hosted this version
  * @param members who may keep a copy and host, the host included
  * @param allowed who else may join
+ * @param session which time the world was open. Copies made during one session have the same one
  * @param mods    the mods the world was played with, in {@link dev.chainlink.core.mods.ModSet}'s text form
  */
-public record SharedInfo(Player host, List<Player> members, List<Player> allowed, String mods) {
+public record SharedInfo(Player host, List<Player> members, List<Player> allowed, UUID session, String mods) {
     public static final String FILE = "chainlink-shared.json";
     public static final int MAX_BYTES = 2 << 20;
     private static final int MAX_PLAYERS = 1000;
@@ -49,6 +50,7 @@ public record SharedInfo(Player host, List<Player> members, List<Player> allowed
         o.add("host", write(host));
         o.add("members", write(members));
         o.add("allowed", write(allowed));
+        o.addProperty("session", session.toString());
         o.addProperty("mods", mods);
         return o.toString();
     }
@@ -58,7 +60,8 @@ public record SharedInfo(Player host, List<Player> members, List<Player> allowed
         try {
             JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             return new SharedInfo(player(o.get("host")), players(o.getAsJsonArray("members")),
-                    players(o.getAsJsonArray("allowed")), o.get("mods").getAsString());
+                    players(o.getAsJsonArray("allowed")),
+                    UUID.fromString(o.get("session").getAsString()), o.get("mods").getAsString());
         } catch (RuntimeException e) { // Gson has several kinds for text that isn't what was expected
             throw new IllegalArgumentException("Damaged shared world information", e);
         }

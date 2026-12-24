@@ -28,7 +28,7 @@ class SettingsTest {
     @Test
     void savesAndLoadsBack() throws Exception {
         Path f = dir.resolve("config").resolve("chainlink.properties");
-        Settings s = new Settings(false, true, true, 1);
+        Settings s = new Settings(false, true, true, 1, 0);
         s.save(f);
         assertEquals(s, Settings.load(f));
         assertFalse(Files.exists(f.resolveSibling("chainlink.properties.tmp")));
@@ -40,7 +40,7 @@ class SettingsTest {
     void badValuesFallBackPerKey() throws Exception {
         Path f = dir.resolve("chainlink.properties");
         Files.writeString(f, "discordStatus = FALSE\nhostingPopups=maybe\n");
-        assertEquals(new Settings(false, true, false, 1), Settings.load(f));
+        assertEquals(new Settings(false, true, false, 1, 0), Settings.load(f));
     }
 
     @Test
@@ -52,9 +52,9 @@ class SettingsTest {
 
     @Test
     void withersChangeOneValue() {
-        assertEquals(new Settings(false, true, false, 1), Settings.DEFAULTS.withDiscordStatus(false));
-        assertEquals(new Settings(true, false, false, 1), Settings.DEFAULTS.withHostingPopups(false));
-        assertEquals(new Settings(true, true, true, 1), Settings.DEFAULTS.withDiscordInvites(true));
+        assertEquals(new Settings(false, true, false, 1, 0), Settings.DEFAULTS.withDiscordStatus(false));
+        assertEquals(new Settings(true, false, false, 1, 0), Settings.DEFAULTS.withHostingPopups(false));
+        assertEquals(new Settings(true, true, true, 1, 0), Settings.DEFAULTS.withDiscordInvites(true));
     }
 
     @Test
@@ -69,5 +69,17 @@ class SettingsTest {
         assertEquals(5, five.withDiscordStatus(false).withHostingPopups(false).worldBackups());
         Files.writeString(f, "sharedWorldBackups=lots\n");
         assertEquals(1, Settings.load(f).worldBackups());
+    }
+
+    @Test
+    void copiesDuringPlayAreOffUnlessPicked(@TempDir Path dir) throws Exception {
+        assertEquals(0, Settings.DEFAULTS.copyMinutes());
+        assertEquals(0, Settings.DEFAULTS.withCopyMinutes(7).copyMinutes());
+        Path f = dir.resolve("chainlink.properties");
+        Settings ten = Settings.DEFAULTS.withCopyMinutes(10).withWorldBackups(3);
+        ten.save(f);
+        assertEquals(ten, Settings.load(f));
+        Files.writeString(f, "sharedWorldCopyMinutes=-1\n");
+        assertEquals(0, Settings.load(f).copyMinutes());
     }
 }

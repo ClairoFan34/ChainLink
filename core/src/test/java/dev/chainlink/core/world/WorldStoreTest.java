@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -107,6 +108,23 @@ class WorldStoreTest {
         store.prune(1, Set.of());
         assertEquals(2, store.copies().size());
         assertThrows(IllegalArgumentException.class, () -> store.prune(0, Set.of()));
+    }
+
+    @Test
+    void copiesDuringPlayCountAsOneBackup() throws Exception {
+        WorldVersion v = first;
+        for (int session = 1; session <= 3; session++) {
+            var host = new SharedInfo.Player(UUID.randomUUID(), "Sam");
+            Files.writeString(world.resolve(SharedInfo.FILE),
+                    new SharedInfo(host, List.of(host), List.of(), UUID.randomUUID(), "").encode());
+            for (int save = 0; save < 4; save++, v = v.next()) {
+                play(session * 10 + save);
+                capture(v);
+                store.prune(1, Set.of());
+            }
+        }
+        assertEquals(List.of("session 33", "session 23"), List.of(level(store.copies().get(0)), level(store.copies().get(1))));
+        assertEquals(2, store.copies().size());
     }
 
     @Test
