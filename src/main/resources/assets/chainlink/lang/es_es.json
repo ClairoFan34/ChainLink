@@ -371,7 +371,7 @@
   "chainlink.upgrade.title": "Actualizar un mundo a %s",
   "chainlink.upgrade.about": "\"%1$s\" es de Minecraft %2$s. Chain Link lo copia y actualiza la copia. El original no cambia.",
   "chainlink.upgrade.size": "La copia necesita %s.",
-  "chainlink.upgrade.understood": "He leído esto y quiero actualizar una copia",
+  "chainlink.upgrade.understood": "He leído esto",
   "chainlink.upgrade.scroll": "Baja para leerlo todo primero",
   "chainlink.upgrade.start": "Actualizar una copia",
   "chainlink.upgrade.no_copy": "Abrir sin copia",

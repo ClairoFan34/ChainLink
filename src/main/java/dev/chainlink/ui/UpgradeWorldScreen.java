@@ -181,7 +181,7 @@ public final class UpgradeWorldScreen extends Screen {
         text(g, Component.translatable("chainlink.upgrade.done", done.name(), world.version()), x, w, ty, Ore.WHITE);
         ty[0] += 5;
         text(g, Component.translatable("chainlink.upgrade.done.check", world.version()), x, w, ty, Ore.AMBER);
-        button(g, mx, my, x, by, bw, Component.translatable("chainlink.upgrade.play"), Ore.Style.GREEN, true, this::play);
+        button(g, mx, my, x, by, bw, Component.translatable("chainlink.upgrade.play"), Ore.Style.GREEN, minecraft.level == null, this::play);
         button(g, mx, my, x + w - bw, by, bw, Component.translatable("gui.done"), Ore.Style.LIGHT, true, this::onClose);
     }
 
