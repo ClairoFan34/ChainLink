@@ -34,7 +34,7 @@ side = "CLIENT"
 # e4mc provides the public join address. Separate, required mod; Chain Link never bundles or forks it.
 [[dependencies.${mod_id}]]
 modId = "e4mc"
-type = "required"
+type = "${e4mc_dependency}"
 versionRange = "${e4mc_version_range}"
 ordering = "AFTER"
 side = "CLIENT"

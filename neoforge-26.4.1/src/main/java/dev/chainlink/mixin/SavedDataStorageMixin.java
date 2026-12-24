@@ -1,5 +1,6 @@
 package dev.chainlink.mixin;
 
+import dev.chainlink.upgrade.NewerItems;
 import dev.chainlink.upgrade.OldItems;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.datafix.DataFixTypes;
@@ -16,6 +17,9 @@ import java.nio.file.Path;
 public abstract class SavedDataStorageMixin {
     @Inject(method = "readTagFromDisk", at = @At("RETURN"))
     private void chainlink$oldItems(Path file, DataFixTypes type, int version, CallbackInfoReturnable<CompoundTag> cir) {
-        if (type == null) OldItems.modData(cir.getReturnValue());
+        CompoundTag data = cir.getReturnValue();
+        if (type != null || data == null) return;
+        OldItems.modData(data);
+        NewerItems.modData(data);
     }
 }

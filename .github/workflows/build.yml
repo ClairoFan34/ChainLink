@@ -1,7 +1,8 @@
 name: Build jar
 
-# Builds the mod on macOS and Windows and keeps its two jars as a workflow artifact: one for NeoForge 1.21.1
-# (chainlink-<version>.jar) and one for Forge 1.20.1 (chainlink-forge-1.20.1-<version>.jar).
+# Builds the mod on macOS and Windows and keeps its three jars as a workflow artifact: for NeoForge 1.21.1
+# (chainlink-<version>.jar), Forge 1.20.1 (chainlink-forge-1.20.1-<version>.jar) and NeoForge 26.4.1
+# (chainlink-neoforge-26.4.1-<version>.jar).
 # Download it from the run's Summary page, under Artifacts.
 # A version tag (v...) also puts the jars in a draft pre-release. Someone has to publish it.
 # A pull request into any branch builds through pull_request. Pushes only build on main and tags,
@@ -62,9 +63,10 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          # 17 compiles the Forge 1.20.1 version. The last one, 21, runs Gradle.
+          # 17 compiles the Forge 1.20.1 version and 25 the NeoForge 26.4.1 one. The last one, 21, runs Gradle.
           java-version: |
             17
+            25
             21
           cache: gradle
 
@@ -107,10 +109,11 @@ jobs:
             *) echo "::warning::Google sign-in won't work in this jar. Google answered: $(printf '%s' "$answer" | tr -d '\r\n')" ;;
           esac
 
-      - name: Check that both jars hold the Mac and Windows libraries
+      - name: Check that all jars hold the Mac and Windows libraries
         run: |
           mkdir jars
-          cp build/libs/chainlink-*.jar forge-1.20.1/build/libs/chainlink-forge-1.20.1-*.jar jars/
+          cp build/libs/chainlink-*.jar forge-1.20.1/build/libs/chainlink-forge-1.20.1-*.jar \
+            neoforge-26.4.1/build/libs/chainlink-neoforge-26.4.1-*.jar jars/
           for jar in jars/*.jar; do
             list=$(jar tf "$jar")
             echo "$list" | grep -q 'chainlink/natives/windows-x64/discord_partner_sdk.dll' || { echo "Windows library missing in $jar"; exit 1; }
@@ -143,6 +146,7 @@ jobs:
         run: |
           jar="jar/chainlink-${GITHUB_REF_NAME#v}.jar"
           forge="jar/chainlink-forge-1.20.1-${GITHUB_REF_NAME#v}.jar"
-          [ -f "$jar" ] && [ -f "$forge" ] || { echo "mod_version doesn't match the tag $GITHUB_REF_NAME. Built: $(ls jar)"; exit 1; }
-          gh release create "$GITHUB_REF_NAME" "$jar" "$forge" --verify-tag --draft --prerelease \
+          newest="jar/chainlink-neoforge-26.4.1-${GITHUB_REF_NAME#v}.jar"
+          [ -f "$jar" ] && [ -f "$forge" ] && [ -f "$newest" ] || { echo "mod_version doesn't match the tag $GITHUB_REF_NAME. Built: $(ls jar)"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" "$jar" "$forge" "$newest" --verify-tag --draft --prerelease \
             --title "Chain Link ${GITHUB_REF_NAME#v}" --notes "Draft. Add notes before publishing."

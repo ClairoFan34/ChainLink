@@ -61,6 +61,10 @@ def EVERYWHERE = [
         'mc.level.disconnect()'                              : 'mc.level.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)',
         'mc.disconnect(new GenericMessageScreen(Component.translatable("menu.savingLevel")))': 'mc.disconnectWithSavingScreen()',
         'mc.disconnect()'                                    : 'mc.disconnectWithProgressScreen()',
+        // The left mouse button has another number.
+        'button == 0'                                        : 'button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT',
+        'button != 0'                                        : 'button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT',
+        'event.getButton() == 0'                             : 'event.getButton() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT',
         'getOverlay()'                                       : 'gui.overlay()',
         'hostProfile.getId()'                                : 'hostProfile.id()',
         '.getHolder('                                        : '.get(',
@@ -87,6 +91,22 @@ def NBT = [
 // Changes in one shared file. The build stops when one no longer matches: then look at what changed in the shared
 // file, and change the line here too (or give this folder its own copy of the file).
 def IN_FILE = [
+        // e4mc isn't there until it supports this Minecraft.
+        'ui/FriendsScreen.java': [
+                'Component.translatable("chainlink.world.waiting")': 'Component.translatable(net.neoforged.fml.ModList.get().isLoaded("e4mc") ? "chainlink.world.waiting" : "chainlink.world.no_e4mc")',
+        ],
+        'ui/HostingScreen.java': [
+                'boolean open = published && ChainLinkClient.LINK.current().isOpen();': """boolean open = published && ChainLinkClient.LINK.current().isOpen();
+        boolean ownNetwork = published && !net.neoforged.fml.ModList.get().isLoaded("e4mc");""",
+                'Component.translatable(open ? "chainlink.host.open"': 'Component.translatable(open || ownNetwork ? "chainlink.host.open"',
+                'Ore.Style.GREEN, true, () -> minecraft.setScreen(new OpenToFriendsScreen(parent))': 'Ore.Style.GREEN, !ownNetwork, () -> minecraft.setScreen(new OpenToFriendsScreen(parent))',
+                '        // Join link and Copy.\n': """        if (ownNetwork) {
+            g.drawString(font, Component.translatable("chainlink.world.no_e4mc"), ix, cy + 5, Ore.RED, false);
+            cy += 20;
+        }
+
+""",
+        ],
         'ChainLinkClient.java': [
                 '    public static final KeyMapping FRIENDS_KEY =': """    private static final KeyMapping.Category KEYS =
             new KeyMapping.Category(net.minecraft.resources.Identifier.fromNamespaceAndPath("chainlink", "main"));
@@ -143,6 +163,8 @@ def IN_FILE = [
                 'import net.minecraft.server.players.GameProfileCache;\n': '',
                 'list.setUsingWhiteList(true)': 'server.setUsingWhitelist(true)',
                 's.getPlayerList().setUsingWhiteList(true)': 's.setUsingWhitelist(true)',
+                'Component.translatable("commands.publish.started", port));': """Component.translatable("commands.publish.started.lan", port));
+        if (!net.neoforged.fml.ModList.get().isLoaded("e4mc")) dev.chainlink.ChainLinkClient.say(Component.translatable("chainlink.world.no_e4mc.why"));""",
                 's.kickUnlistedPlayers(s.createCommandSourceStack())': 's.kickUnlistedPlayers()',
                 'GameProfile host = Minecraft.getInstance().getGameProfile()': 'NameAndId host = Profiles.me()',
                 'host.getId()': 'host.id()',
@@ -197,6 +219,10 @@ def IN_FILE = [
                 'if (host.hasUUID("UUID")) {': 'java.util.Optional<UUID> id = host.read("UUID", net.minecraft.core.UUIDUtil.CODEC);\n            if (id.isPresent()) {',
                 'host.getUUID("UUID")': 'id.get()',
         ],
+        'mixin/DataFixTypesMixin.java': [
+                'OldItems.afterUpgrade((DataFixTypes) (Object) this, cir.getReturnValue().getValue(), from, to);': """OldItems.afterUpgrade((DataFixTypes) (Object) this, cir.getReturnValue().getValue(), from, to);
+        dev.chainlink.upgrade.NewerItems.afterUpgrade((DataFixTypes) (Object) this, data.getValue(), cir.getReturnValue().getValue(), from, to);""",
+        ],
         'upgrade/OldItems.java': [
                 ' && list.getElementType() != Tag.TAG_STRING': '',
         ],
@@ -233,6 +259,7 @@ def IN_FILE = [
                 'matchesMouse(event.getButton())': 'matchesMouse(event.getMouseButtonEvent())',
         ],
         'ui/OpenToFriendsScreen.java': [
+                '"gamerule.keepInventory"': '"gamerule.minecraft.keep_inventory"',
                 'search.render(g, mx, my, 0)': 'search.extractRenderState(g)',
         ],
         'ui/Ore.java': [
@@ -301,13 +328,16 @@ sourceSets.main.java.srcDir shareSources
 sourceSets.main.java.srcDir rootProject.file('core/src/main/java')
 
 def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    // e4mc 6.2.3 and older crash Minecraft 26.4 at the start, and there's nothing newer yet. Until there is, Chain Link
+    // also runs without it, for everything that doesn't need an address friends can join from anywhere.
     def values = [
             mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version, mod_authors: mod_authors,
-            mod_description: mod_description, e4mc_version_range: e4mc_version_range, loader_version_range: loader_version_range,
+            mod_description: mod_description, e4mc_version_range: newest_e4mc_version_range, e4mc_dependency: 'optional', loader_version_range: loader_version_range,
             minecraft_version_range: newest_minecraft_version_range, neo_version_range: newest_neo_version_range,
     ]
-    inputs.properties values
+    inputs.properties values + [icon: 'iconFile']
     expand values
+    filter { line -> line.replace('logoFile =', 'iconFile =') } // Its new name. NeoForge warns players about the old one.
     from rootProject.file('src/main/templates')
     into layout.buildDirectory.dir('generated/sources/modMetadata')
 }
