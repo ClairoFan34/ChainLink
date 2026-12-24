@@ -622,7 +622,7 @@ public final class SharedWorld {
     /** @param problem null while it's going well */
     public record HandOver(String name, Phase phase, int percent, Problem problem) {}
 
-    private static final long ANSWER_MS = TimeUnit.MINUTES.toMillis(1);
+    static final long ANSWER_MS = TimeUnit.MINUTES.toMillis(1);
     /** Time for the others' games to leave by themselves. */
     private static final long GOODBYE_MS = 4_000;
     /** An answer that was already on its way when a copy was offered has arrived by then. */

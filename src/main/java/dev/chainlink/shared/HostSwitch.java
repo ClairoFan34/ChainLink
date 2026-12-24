@@ -41,6 +41,9 @@ public final class HostSwitch {
     /** The one we were in just before the connection ended. */
     private static InWorld left;
     private static long leftAt;
+    /** The host's question, until it's answered. */
+    private static HostAskScreen question;
+    private static long askedAt;
     /** The world that opens to friends by itself once it has loaded, because this player took it over. */
     private static UUID opening;
     /** Hosts already warned about, so each opening is only mentioned once. */
@@ -58,14 +61,27 @@ public final class HostSwitch {
     static void onHostAsk(HostAsk m) {
         Minecraft mc = Minecraft.getInstance();
         if (here == null || !here.world().equals(m.world()) || !here.mayHost()) return;
-        mc.setScreen(new HostAskScreen(mc.screen, here.host(), here.name(), yes -> {
+        askedAt = System.currentTimeMillis();
+        question = new HostAskScreen(mc.screen, here.host(), here.name(), yes -> {
+            question = null;
             if (yes) {
                 WorldCopies.agreeToHost(m.world());
                 ChainLinkClient.say(Component.translatable("chainlink.host_ask.started"));
             }
             var connection = mc.getConnection();
             if (connection != null && connection.hasChannel(HostAnswer.TYPE)) connection.send(new HostAnswer(yes));
-        }));
+        });
+        mc.setScreen(question);
+    }
+
+    /** The question comes back if another screen took its place, like the one after dying, and goes when it's too late. */
+    private static void keepAsking() {
+        if (question == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (System.currentTimeMillis() - askedAt > SharedWorld.ANSWER_MS) {
+            if (mc.screen == question) question.onClose();
+            question = null;
+        } else if (mc.screen == null) mc.setScreen(question);
     }
 
     static void onMoving(Moving m) {
@@ -109,6 +125,7 @@ public final class HostSwitch {
         left = here;
         leftAt = System.currentTimeMillis();
         here = null;
+        question = null;
     }
 
     /** From the game's "Connection lost" screen: the one to show instead, if the world could go on elsewhere. */
@@ -135,6 +152,7 @@ public final class HostSwitch {
 
     /** Every second from the client tick. */
     public static void tick() {
+        keepAsking();
         Minecraft mc = Minecraft.getInstance();
         IntegratedServer server = mc.getSingleplayerServer();
         if (server == null || mc.player == null) return;
