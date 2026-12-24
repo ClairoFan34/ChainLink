@@ -1,0 +1,185 @@
+// Chain Link for Forge 1.20.1. Most code is shared with the 1.21.1 version: core/ as it is, and src/main/java of the
+// main project with the small, mechanical differences in EVERYWHERE and IN_FILE replaced below. A file in this folder's own
+// src/main/java takes the place of the shared one with the same path, for the parts that really differ.
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+version = mod_version
+group = mod_group_id
+
+base { archivesName = "${mod_id}-forge-${forge_minecraft_version}" }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+legacyForge {
+    // -Pneoforge_legacy_version=1.20.1-47.1.106 builds and runs against NeoForge 1.20.1 instead, which has the same API.
+    if (project.hasProperty('neoforge_legacy_version')) {
+        enable { neoForgeVersion = project.neoforge_legacy_version }
+    } else {
+        version = "${forge_minecraft_version}-${forge_version}"
+    }
+    runs {
+        client { client() }
+    }
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+// What only has another name or shape in 1.20.1, in any shared file. The first match wins, so longer names come first.
+def EVERYWHERE = [
+        'net.neoforged.neoforge.event.tick.ServerTickEvent'  : 'net.minecraftforge.event.TickEvent',
+        'net.neoforged.neoforge.client.event.ClientTickEvent': 'net.minecraftforge.event.TickEvent.ClientTickEvent',
+        'net.neoforged.neoforge.common.NeoForge;'            : 'net.minecraftforge.common.MinecraftForge;',
+        'NeoForge.EVENT_BUS'                                 : 'MinecraftForge.EVENT_BUS',
+        'net.neoforged.neoforge.'                            : 'net.minecraftforge.',
+        'net.neoforged.bus.api.'                             : 'net.minecraftforge.eventbus.api.',
+        'net.neoforged.'                                     : 'net.minecraftforge.',
+        ' extends Screen {'                                  : ' extends dev.chainlink.compat.NewScreen {',
+        ', NbtAccounter.unlimitedHeap())'                    : ')',
+        'import net.minecraft.nbt.NbtAccounter;'             : '',
+        'import net.minecraft.nbt.NbtIo;'                    : 'import dev.chainlink.compat.Nbt;',
+        'NbtIo.'                                             : 'Nbt.',
+        'ResourceLocation.withDefaultNamespace('             : 'new ResourceLocation(',
+        'Minecraft.getInstance().getGameProfile()'           : 'Minecraft.getInstance().getUser().getGameProfile()',
+        ' minecraft.getGameProfile()'                        : ' minecraft.getUser().getGameProfile()',
+        'mc.getGameProfile()'                                : 'mc.getUser().getGameProfile()',
+        'SystemToast.SystemToastId.'                         : 'SystemToast.SystemToastIds.',
+        'net.minecraft.client.resources.PlayerSkin'          : 'net.minecraft.resources.ResourceLocation',
+]
+
+// Changes in one shared file. The build stops when one no longer matches: then look at what changed in the shared
+// file, and change the line here too (or give this folder its own copy of the file).
+def IN_FILE = [
+        'ChainLinkClient.java'      : [
+                'ClientTickEvent.Post event) {'          : 'ClientTickEvent event) {\n        if (event.phase != TickEvent.Phase.END) return;',
+                '(ServerTickEvent.Post e) -> SharedWorld': '(TickEvent.ServerTickEvent e) -> {\n            if (e.phase == TickEvent.Phase.END) SharedWorld',
+                '.onServerTick(e.getServer()));'         : '.onServerTick(e.getServer());\n        });',
+        ],
+        'ui/MenuHotkey.java'        : [
+                'event.wasClickHandled()'                             : 'event.wasHandled()',
+                'ScreenEvent.MouseButtonPressed.Post.Result.FORCE_HANDLED': 'net.minecraftforge.eventbus.api.Event.Result.ALLOW',
+        ],
+        'discord/Social.java'       : [
+                'import net.minecraft.client.gui.screens.GenericMessageScreen;': 'import net.minecraft.client.gui.screens.GenericDirtMessageScreen;',
+                'mc.disconnect(new GenericMessageScreen('                      : 'mc.clearLevel(new GenericDirtMessageScreen(',
+                'else mc.disconnect();'                                        : 'else mc.clearLevel();',
+                'ServerData.Type.OTHER'                                        : 'false',
+                'data, false, null)'                                           : 'data, false)',
+        ],
+        'shared/SharedWorld.java'   : [
+                'import net.neoforged.neoforge.network.PacketDistributor;': '',
+                'PacketDistributor.sendToPlayer('                         : 'CopyMessages.toPlayer(',
+                'p.connection.hasChannel(Offer.TYPE)'                     : 'CopyMessages.reaches(p)',
+        ],
+        'shared/WorldCopies.java'   : [
+                'import net.minecraft.network.protocol.common.custom.CustomPacketPayload;'                             : '',
+                'send(CustomPacketPayload message)'                                                                   : 'send(Object message)',
+                'var connection = Minecraft.getInstance().getConnection();'                                           : 'CopyMessages.toHost(message);',
+                'if (connection != null && connection.hasChannel(message.type())) connection.send(message);'           : '',
+                // A copy from a newer Minecraft must not become a world here.
+                'store(world.id()).restore(copy, folder);'                                                            : 'store(world.id()).restore(copy, folder);\n                dev.chainlink.compat.NewerWorld.refuseCopy(folder);',
+        ],
+        'ui/CopiesScreen.java'      : [
+                'Component.translatable("chainlink.copies.restore_failed")': 'dev.chainlink.compat.NewerWorld.whyNotRestored()',
+        ],
+        'sync/WorldSync.java'       : [
+                // Nor may one from Google Drive replace a world here.
+                'WorldVersion version = fetch(job, file, fresh);': 'WorldVersion version = fetch(job, file, fresh);\n                dev.chainlink.compat.NewerWorld.refuse(fresh);',
+                'FULL, MISSING, OTHER,'                          : 'FULL, MISSING, NEWER, OTHER,',
+                'return t instanceof DriveException d'           : 'return t instanceof dev.chainlink.compat.NewerWorld ? NEWER : t instanceof DriveException d',
+        ],
+        'host/HostSafety.java'      : [
+                'cache.getAsync(name).thenCompose(' : 'dev.chainlink.compat.Names.find(cache, name).thenCompose(',
+                'isAllowCommandsForAllPlayers()'    : 'isAllowCheatsForAllPlayers()',
+                'setAllowCommandsForAllPlayers('    : 'setAllowCheatsForAllPlayers(',
+        ],
+        'mods/ModCheckScreen.java'  : [
+                'openPath(FMLPaths.MODSDIR.get())': 'openFile(FMLPaths.MODSDIR.get().toFile())',
+        ],
+        'mods/JoinCheck.java'       : [
+                // Mods can't be compared with a world on another Minecraft version.
+                'mods = StatusMods.read(ping.ask('                                 : 'mods = dev.chainlink.compat.OtherVersion.read(ping.ask(',
+                'SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS));': 'SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS), before);',
+                'Ask(ServerAddress address) {'                                     : 'Ask(ServerAddress address, Screen before) {\n            this.before = before;',
+                'private final ServerAddress address;'                             : 'private final ServerAddress address;\n        private final Screen before;',
+                'new Ask(address)'                                                 : 'new Ask(address, before)',
+                'import dev.chainlink.core.mods.StatusMods;'                       : '',
+        ],
+]
+
+def sharedJava = rootProject.file('src/main/java')
+def ownJava = file('src/main/java')
+def generated = layout.buildDirectory.dir('generated/sources/shared')
+def shareSources = tasks.register('shareSources', Sync) {
+    from sharedJava
+    def own = fileTree(ownJava).matching { include '**/*.java' }
+    def ownPaths = provider { own.collect { ownJava.toPath().relativize(it.toPath()).toString().replace('\\', '/') } as Set }
+    exclude { !it.directory && ownPaths.get().contains(it.path) }
+    into generated
+    inputs.files(own).withPropertyName('own')
+    inputs.property 'everywhere', EVERYWHERE
+    inputs.property 'inFile', IN_FILE.toString()
+    doLast {
+        def base = generated.get().dir('dev/chainlink').asFile
+        IN_FILE.each { path, changes ->
+            def f = new File(base, path)
+            def text = f.getText('UTF-8')
+            changes.each { from, to ->
+                if (!text.contains(from)) throw new GradleException("Forge 1.20.1: ${path} no longer has \"${from}\". Update IN_FILE in forge-1.20.1/build.gradle.")
+                text = text.replace(from, to)
+            }
+            f.setText(text, 'UTF-8')
+        }
+        base.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            def text = f.getText('UTF-8')
+            def now = EVERYWHERE.inject(text) { t, e -> t.replace(e.key, e.value) }
+            if (now != text) f.setText(now, 'UTF-8')
+        }
+    }
+}
+sourceSets.main.java.srcDir shareSources
+sourceSets.main.java.srcDir rootProject.file('core/src/main/java')
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def values = [
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version, mod_authors: mod_authors,
+            mod_description: mod_description, e4mc_version_range: e4mc_version_range,
+            forge_version_range: forge_version_range, forge_minecraft_version: forge_minecraft_version,
+    ]
+    inputs.properties values
+    expand values
+    from 'src/main/templates'
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
+}
+sourceSets.main.resources.srcDir generateModMetadata
+// The same Google client as the main version, or none when the build has no secret.
+sourceSets.main.resources.srcDir rootProject.tasks.named('generateGoogleClient')
+
+tasks.named('processResources') {
+    from(rootProject.file('src/main/resources')) { exclude 'chainlink.mixins.json' }
+}
+
+mixin {
+    add sourceSets.main, 'chainlink.refmap.json'
+    config 'chainlink.mixins.json'
+}
+
+dependencies {
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    // e4mc is a separate mod, only needed at runtime. With -Pe4mc_forge_jar=<path>, the development client has it too.
+    if (project.hasProperty('e4mc_forge_jar')) modRuntimeOnly files(project.e4mc_forge_jar)
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('jar') {
+    manifest.attributes('MixinConfigs': 'chainlink.mixins.json')
+    // Discord's library goes in as in the main version. See its build.gradle.
+    [discordSdkDll: 'windows-x64', discordSdkDylib: 'macos'].each { name, folder ->
+        def lib = project.findProperty(name)
+        if (lib) from(file(lib)) { into "chainlink/natives/${folder}" }
+    }
+}

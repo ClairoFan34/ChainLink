@@ -1,0 +1,23 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.chainlink.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "chainlink.refmap.json",
+  "client": [
+    "ChatComponentMixin",
+    "ConnectScreenMixin",
+    "NetworkInstanceAccessor",
+    "NetworkRegistryAccessor",
+    "ServerStatusPacketListenerImplMixin",
+    "IntegratedServerMixin",
+    "JoinMultiplayerScreenMixin",
+    "PauseScreenMixin",
+    "PlayerTabOverlayMixin",
+    "StoredUserEntryAccessor",
+    "WorldOpenFlowsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
