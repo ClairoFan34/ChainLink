@@ -3,6 +3,7 @@ package dev.chainlink.core.world;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -58,6 +59,19 @@ public record WorldVersion(UUID world, int number, String id, List<String> histo
         before.addAll(history);
         if (before.size() > MAX_HISTORY) before = before.subList(0, MAX_HISTORY);
         return new WorldVersion(world, number + 1, newId(), before);
+    }
+
+    /**
+     * The version that carries on after a choice between two copies that were played separately. It counts as newer
+     * than both, so every computer that has either one is updated to it.
+     */
+    public WorldVersion after(WorldVersion other) {
+        if (!world.equals(other.world)) throw new IllegalArgumentException("Not the same shared world");
+        LinkedHashSet<String> before = new LinkedHashSet<>(List.of(id, other.id));
+        before.addAll(history);
+        before.addAll(other.history);
+        return new WorldVersion(world, Math.max(number, other.number) + 1, newId(),
+                before.stream().limit(MAX_HISTORY).toList());
     }
 
     /**

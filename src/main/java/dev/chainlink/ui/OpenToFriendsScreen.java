@@ -504,11 +504,10 @@ public final class OpenToFriendsScreen extends Screen {
                 }
                 port = Integer.parseInt(lan.port);
             }
-            if (!server.publishServer(mode, commands, port)) {
+            if (!HostSafety.publish(server, mode, commands, port)) {
                 status = Component.translatable("commands.publish.failed");
                 return;
             }
-            minecraft.gui.getChat().addMessage(Component.translatable("commands.publish.started", port));
         }
         if (!wasOpen && rules != null) rules.apply(server, rulesBefore); // once open, they were applied when clicked
         PendingInvites.queue(toInvite);

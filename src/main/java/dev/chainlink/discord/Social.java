@@ -14,6 +14,7 @@ import dev.chainlink.core.social.Presence;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.mods.JoinCheck;
 import dev.chainlink.settings.ChainLinkSettings;
+import dev.chainlink.shared.SharedWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -260,7 +261,7 @@ public final class Social {
                 return;
             }
             Minecraft mc = Minecraft.getInstance();
-            boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
+            boolean hosting = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed() && !SharedWorld.movingAway();
             if (hosting && desk == null) desk = new JoinDesk();
             if (!hosting) desk = null;
             Presence.Where where = hosting ? Presence.Where.HOSTING : mc.level != null ? Presence.Where.IN_WORLD : Presence.Where.MENUS;
@@ -675,15 +676,18 @@ public final class Social {
         java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
         List<HostSafety.Allowed> allowed = new ArrayList<>(HostSafety.allowed());
         allowed.removeIf(a -> a.id().equals(me));
-        if (allowed.size() > HostBeacon.CAPACITY) {
+        Optional<java.util.UUID> world = SharedWorld.world();
+        if (allowed.size() + (world.isPresent() ? 1 : 0) > HostBeacon.CAPACITY) {
             java.util.Set<String> playing = new java.util.HashSet<>();
             for (FriendView.Friend f : cachedAll) {
                 if (f.hasChainLink()) f.minecraftName().map(SafetyCheck::nameKey).ifPresent(playing::add);
             }
             allowed.sort(java.util.Comparator.comparing(a -> !playing.contains(SafetyCheck.nameKey(a.name()))));
         }
-        return desk.partyId(allowedAsking(allowed), address, allowed.stream().map(HostSafety.Allowed::id).toList(),
-                System.currentTimeMillis());
+        List<java.util.UUID> ids = new ArrayList<>();
+        world.ifPresent(ids::add); // see HostBeacon.isWorld
+        allowed.forEach(a -> ids.add(a.id()));
+        return desk.partyId(allowedAsking(allowed), address, ids, System.currentTimeMillis());
     }
 
     /**
@@ -763,6 +767,27 @@ public final class Social {
             out.add(new OpenWorld(id, displayName(id).orElseGet(() -> Component.translatable("chainlink.friend.unknown").getString()), players(id)));
         }
         return out;
+    }
+
+    /** A friend who has this shared world open to us now, leaving out openings we already know are over. */
+    public Optional<Long> hostOf(java.util.UUID world, java.util.Set<String> over) {
+        if (!ready()) return Optional.empty();
+        return worlds.hosts().stream().filter(id -> worlds.from(id)
+                .filter(b -> b.isWorld(world) && !over.contains(b.session())).isPresent()).findFirst();
+    }
+
+    /** The openings of this shared world that friends' statuses show now. */
+    public java.util.Set<String> openingsOf(java.util.UUID world) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (long id : worlds.hosts()) {
+            worlds.from(id).filter(b -> b.isWorld(world)).ifPresent(b -> out.add(b.session()));
+        }
+        return out;
+    }
+
+    /** Whether we pressed Join and the host's game hasn't answered yet. */
+    public boolean waitingForAnswer() {
+        return asking != null;
     }
 
     public Optional<String> displayName(long userId) {

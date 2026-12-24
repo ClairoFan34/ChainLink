@@ -5,6 +5,7 @@ import dev.chainlink.shared.CopyMessages.Progress;
 import dev.chainlink.shared.SharedWorld;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -84,11 +85,26 @@ public final class SharedWorldScreen extends Screen {
             }
             Ore.avatar(g, font, x + 4, ry + 2, 18, a.name(), a.id(), !member);
             int stateW = font.width(state);
-            g.drawString(font, Ore.fit(font, a.name(), w - Ore.CHECK - stateW - 56), x + 28, ry + 7, Ore.WHITE, false);
+            int nameW = w - Ore.CHECK - stateW - 56;
             g.drawString(font, state, x + w - Ore.CHECK - 16 - stateW, ry + 7, Ore.MUTED, false);
             Ore.checkbox(g, font, x + w - Ore.CHECK - 8, ry + 5, member);
+            if (SharedWorld.canHandOver(a.id())) {
+                Component label = Component.translatable("chainlink.handover.button");
+                int bw = font.width(label) + 12;
+                button(g, mx, my, x + w - Ore.CHECK - 24 - stateW - bw, ry + 2, bw, label, () -> confirmHandOver(a));
+                nameW -= bw + 8;
+            }
             hits.add(new Hit(x, ry, w, ROW, () -> SharedWorld.setMember(a.id(), a.name(), !member)));
+            g.drawString(font, Ore.fit(font, a.name(), nameW), x + 28, ry + 7, Ore.WHITE, false);
         }
+    }
+
+    private void confirmHandOver(HostSafety.Allowed friend) {
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            if (yes) SharedWorld.startHandOver(friend.id(), friend.name());
+            minecraft.setScreen(yes ? new HandOverScreen(this, friend.name()) : this);
+        }, Component.translatable("chainlink.handover.confirm.title", friend.name()),
+                Component.translatable("chainlink.handover.confirm.body", friend.name())));
     }
 
     private void button(GuiGraphics g, int mx, int my, int x, int y, int w, Component label, Runnable action) {

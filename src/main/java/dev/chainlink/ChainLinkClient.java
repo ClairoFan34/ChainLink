@@ -1,5 +1,7 @@
 package dev.chainlink;
 
+import dev.chainlink.mixin.DisconnectedScreenAccessor;
+import dev.chainlink.shared.HostSwitch;
 import dev.chainlink.shared.SharedWorld;
 import dev.chainlink.sync.WorldSync;
 import dev.chainlink.shared.WorldCopies;
@@ -20,6 +22,8 @@ import dev.chainlink.ui.HostingScreen;
 import dev.chainlink.ui.MenuHotkey;
 import dev.chainlink.ui.OpenToFriendsScreen;
 import dev.chainlink.ui.OreToast;
+import dev.chainlink.ui.SharedWorldEntries;
+import dev.chainlink.ui.WaitingForHostScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -33,6 +37,7 @@ import dev.chainlink.host.HostSafety;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -102,6 +107,8 @@ public final class ChainLinkClient {
             if (e.getEntity() instanceof ServerPlayer p) SharedWorld.onPlayerLeft(p);
         });
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onLoggingOut);
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn e) -> WaitingForHostScreen.joined());
+        NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenOpening);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenInit);
         NeoForge.EVENT_BUS.addListener(ChainLinkClient::onScreenRender);
@@ -127,7 +134,10 @@ public final class ChainLinkClient {
             while (JOIN_KEY.consumeClick()) {
                 if (mc.screen == null) OreToast.joinKey();
             }
-            if (tickCounter % 5 == 0) FriendWorldEntries.tick(mc.screen);
+            if (tickCounter % 5 == 0) {
+                FriendWorldEntries.tick(mc.screen);
+                SharedWorldEntries.tick(mc.screen);
+            }
         } catch (Throwable t) {
             LOG.debug("Friends key failed (ignored)", t);
         }
@@ -135,6 +145,7 @@ public final class ChainLinkClient {
         tickCounter = 0;
         Social.get().tick();
         WorldCopies.tick();
+        HostSwitch.tick();
         WorldSync.tick();
         OpenToFriendsScreen.PendingInvites.tick();
         try {
@@ -175,6 +186,7 @@ public final class ChainLinkClient {
 
     private static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         WorldCopies.onDisconnected();
+        HostSwitch.onDisconnected();
         LINK.close();
     }
 
@@ -325,6 +337,19 @@ public final class ChainLinkClient {
                 : Component.translatable("chainlink.button.friends");
         worldsButton.setMessage(label);
         worldsButton.setWidth(Math.max(100, Minecraft.getInstance().font.width(label) + 16));
+    }
+
+    /** When a shared world's host is gone, the game's "Connection lost" makes way for waiting for the next host. */
+    private static void onScreenOpening(ScreenEvent.Opening event) {
+        try {
+            WaitingForHostScreen.insteadOf(event.getNewScreen()).ifPresent(event::setNewScreen);
+            if (event.getNewScreen() instanceof DisconnectedScreen lost) {
+                HostSwitch.insteadOf(((DisconnectedScreenAccessor) lost).chainlink$getDetails().reason())
+                        .ifPresent(event::setNewScreen);
+            }
+        } catch (Throwable t) {
+            LOG.warn("Could not offer to wait for another host: {}", t.toString());
+        }
     }
 
     private static void onScreenInit(ScreenEvent.Init.Post event) {

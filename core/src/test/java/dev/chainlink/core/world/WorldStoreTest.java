@@ -199,4 +199,34 @@ class WorldStoreTest {
         assertFalse(Files.exists(dir.resolve("copies")));
         assertEquals(List.of(), store.copies());
     }
+
+    @Test
+    void aWorldCanBeKeptAsideWithoutReplacingTheNewestCopy() throws Exception {
+        Copy newest = capture(first.next());
+        play(5);
+        Copy aside = store.captureAside(world, first);
+        assertTrue(aside.separate());
+        assertEquals(newest, store.latest().orElseThrow());
+        store.prune(1, Set.of());
+        assertEquals("session 5", level(aside));
+    }
+
+    @Test
+    void settingTheNewestAsideKeepsIt() throws Exception {
+        Copy before = capture(first);
+        play(1);
+        Copy newest = capture(first.next());
+        store.setAside(newest);
+        assertEquals(before, store.latest().orElseThrow());
+        assertEquals("session 1", level(store.copies().get(0)));
+    }
+
+    @Test
+    void readsOneFileOfACopy() throws Exception {
+        Copy c = capture(first);
+        play(1);
+        assertEquals("session 0", new String(store.read(c, "level.dat", 100).orElseThrow()));
+        assertTrue(store.read(c, "level.dat", 3).isEmpty());
+        assertTrue(store.read(c, "missing", 100).isEmpty());
+    }
 }

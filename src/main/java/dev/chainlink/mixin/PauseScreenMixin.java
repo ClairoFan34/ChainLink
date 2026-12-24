@@ -23,7 +23,7 @@ public abstract class PauseScreenMixin {
     private void chainlink$updateCopiesFirst(CallbackInfo ci) {
         if (chainlink$leaving) return;
         ci.cancel();
-        UpdatingCopiesScreen.beforeLeaving((Screen) (Object) this, () -> {
+        UpdatingCopiesScreen.beforeLeaving((Screen) (Object) this, true, () -> {
             chainlink$leaving = true;
             onDisconnect();
         });

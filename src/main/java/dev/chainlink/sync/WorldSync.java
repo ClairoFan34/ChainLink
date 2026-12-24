@@ -238,7 +238,6 @@ public final class WorldSync {
 
     /** Every second from the client tick. */
     public static void tick() {
-        if (!GoogleAccount.available()) return;
         Minecraft mc = Minecraft.getInstance();
         if (!started) {
             if (!(mc.screen instanceof TitleScreen)) return;
@@ -246,6 +245,7 @@ public final class WorldSync {
             Path saves = saves();
             WORKER.execute(() -> start(saves));
         }
+        if (!GoogleAccount.available()) return;
         Job closed = justClosed;
         if (closed != null && mc.level == null && mc.screen instanceof TitleScreen) {
             justClosed = null;
@@ -262,6 +262,7 @@ public final class WorldSync {
         } catch (IOException e) {
             LOG.warn("Couldn't tidy up after the last sync: {}", e.toString());
         }
+        if (!GoogleAccount.available()) return;
         GoogleAccount.load();
         GoogleAccount.readAddress();
         if (!GoogleAccount.signedIn()) return;

@@ -49,7 +49,7 @@ import java.util.stream.Stream;
  */
 public final class WorldCopies {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/shared");
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
+    static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Chain Link world copies");
         t.setDaemon(true);
         return t;
@@ -58,6 +58,9 @@ public final class WorldCopies {
     private static final long GROWTH = 512L << 20;
     /** One store object per world, so its lock covers everyone who uses it. */
     private static final Map<UUID, WorldStore> STORES = new ConcurrentHashMap<>();
+
+    /** Worlds the player agreed to host, so their copy is fetched without asking again. Worker. */
+    private static final Set<UUID> AGREED = new java.util.HashSet<>();
 
     /** The offer waiting for the player's yes or no. Client thread. */
     private static Offer asking;
@@ -103,6 +106,18 @@ public final class WorldCopies {
         }, WORKER).thenApplyAsync(l -> l, Minecraft.getInstance());
     }
 
+    /** The newest copy of a world, if there is one. Completes on the client thread. */
+    public static CompletableFuture<Optional<WorldStore.Copy>> newest(UUID world) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return store(world).latest();
+            } catch (IOException e) {
+                LOG.warn("Couldn't look for a copy: {}", e.toString());
+                return Optional.<WorldStore.Copy>empty();
+            }
+        }, WORKER).thenApplyAsync(c -> c, Minecraft.getInstance());
+    }
+
     /**
      * Puts a copy into Singleplayer as a new, ordinary world. Completes on the client thread with the new world's
      * name, or empty when it didn't work.
@@ -119,7 +134,7 @@ public final class WorldCopies {
                 // the folder's can have characters replaced.
                 String name = free.startsWith(wanted) ? free : wanted;
                 store(world.id()).restore(copy, folder);
-                prepare(folder.resolve("level.dat"), name);
+                rename(folder, name);
                 return Optional.of(name);
             } catch (Throwable t) {
                 LOG.error("Couldn't restore a shared world: {}", t.toString());
@@ -128,16 +143,12 @@ public final class WorldCopies {
         }, WORKER).thenApplyAsync(r -> r, Minecraft.getInstance());
     }
 
-    /**
-     * Minecraft gives the player who opens a world whatever {@code level.dat} says the last host had. Without that
-     * entry it uses each player's own file, which it also keeps for the host, so everyone gets their own inventory.
-     */
-    private static void prepare(Path levelDat, String name) throws IOException {
+    /** Its own name, and nobody's inventory but each player's own. */
+    private static void rename(Path world, String name) throws IOException {
+        HostedWorlds.prepare(world);
+        Path levelDat = world.resolve("level.dat");
         CompoundTag root = NbtIo.readCompressed(levelDat, NbtAccounter.unlimitedHeap());
-        CompoundTag data = root.getCompound("Data");
-        data.remove("Player");
-        data.putString("LevelName", name);
-        root.put("Data", data);
+        root.getCompound("Data").putString("LevelName", name);
         NbtIo.writeCompressed(root, levelDat);
     }
 
@@ -208,6 +219,12 @@ public final class WorldCopies {
                     LOG.info("The host's version is older than this computer's copy; keeping ours");
                     return;
                 }
+                if (AGREED.contains(world)) {
+                    setName(world, clean(offer.world()));
+                    agree(world, o.bytes());
+                    fetch(o);
+                    return;
+                }
                 Properties about = about(world);
                 if ("no".equals(about.getProperty("keep"))) {
                     tell(new Progress(State.DECLINED, 0));
@@ -231,6 +248,17 @@ public final class WorldCopies {
         });
     }
 
+    /** Keeps a copy of this world from now on, without asking until it's far bigger than this. */
+    static void agree(UUID world, long bytes) {
+        remember(world, "keep", "yes");
+        remember(world, "agreedBytes", Long.toString(bytes));
+    }
+
+    /** The player said yes to hosting this world, which takes the newest copy. */
+    static void agreeToHost(UUID world) {
+        WORKER.execute(() -> AGREED.add(world));
+    }
+
     private static CopyReceiver.Offer read(Offer o) {
         return new CopyReceiver.Offer(WorldVersion.decode(o.version()), o.listId(), o.listSize(), o.bytes());
     }
@@ -245,12 +273,12 @@ public final class WorldCopies {
                 CopyReceiver.Offer o = read(offer);
                 UUID world = o.version().world();
                 setName(world, clean(offer.world()));
-                remember(world, "keep", keep ? "yes" : "no");
                 if (!keep) {
+                    remember(world, "keep", "no");
                     tell(new Progress(State.DECLINED, 0));
                     return;
                 }
-                remember(world, "agreedBytes", Long.toString(o.bytes()));
+                agree(world, o.bytes());
                 fetch(o);
             } catch (Throwable t) {
                 failed(t);
@@ -324,13 +352,14 @@ public final class WorldCopies {
             receiver = null;
             lastSent = null;
             announced = false;
+            AGREED.clear();
         });
     }
 
     // ---- text ----
 
     /** A world name from another computer, safe to show. */
-    private static String clean(String name) {
+    static String clean(String name) {
         String s = name.replaceAll("[\\p{Cntrl}\u00a7]", "").strip();
         return s.isEmpty() ? "?" : s;
     }

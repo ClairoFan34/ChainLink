@@ -236,7 +236,7 @@ public final class HostingScreen extends Screen {
                 minecraft.setScreen(this);
                 return;
             }
-            UpdatingCopiesScreen.beforeLeaving(this, () -> {
+            UpdatingCopiesScreen.beforeLeaving(this, false, () -> {
                 boolean sent = E4mcBridge.stopTunnel();
                 if (sent) {
                     HostSafety.disconnectGuests();

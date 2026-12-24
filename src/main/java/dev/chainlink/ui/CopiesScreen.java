@@ -113,7 +113,12 @@ public final class CopiesScreen extends Screen {
         int bw = Math.max(64, font.width(label) + 12), bx = x + w - bw - 4;
         if (heading) {
             g.fill(x + 1, y, x + w - 1, y + ROW - 1, Ore.PANEL);
-            g.drawString(font, Ore.fit(font, r.world().name(), bx - x - 12), x + 6, y + 8, Ore.WHITE, false);
+            Component open = Component.translatable("chainlink.offered.host");
+            int ow = font.width(open) + 12, ox = bx - ow - 4;
+            g.drawString(font, Ore.fit(font, r.world().name(), ox - x - 12), x + 6, y + 8, Ore.WHITE, false);
+            // Minecraft skips the Singleplayer list when there are no worlds in it, so shared ones open from here too.
+            button(g, mx, my, ox, y + 2, ow, open, Ore.Style.GREEN, !busy && minecraft.level == null,
+                    () -> SharedGateScreen.open(r.world().id(), this));
             button(g, mx, my, bx, y + 2, bw, label, Ore.Style.DARK, !busy, () -> confirmDelete(r.world()));
             return;
         }

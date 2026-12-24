@@ -2,6 +2,7 @@ package dev.chainlink.shared;
 
 import dev.chainlink.ChainLinkMod;
 import dev.chainlink.core.world.WorldStore;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -10,6 +11,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+import java.util.UUID;
 
 /**
  * What two Chain Links say to each other, over the Minecraft connection the friend already has, to copy a shared
@@ -75,6 +78,65 @@ public final class CopyMessages {
         }
     }
 
+    /**
+     * Host to everyone: this is a shared world.
+     *
+     * @param mayHost this player may keep a copy and host it. False as well once the world isn't shared any more
+     */
+    public record InWorld(UUID world, String name, String host, boolean mayHost) implements CustomPacketPayload {
+        public static final Type<InWorld> TYPE = named("in_world");
+        static final StreamCodec<RegistryFriendlyByteBuf, InWorld> CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, InWorld::world, ByteBufCodecs.stringUtf8(NAME), InWorld::name,
+                ByteBufCodecs.stringUtf8(NAME), InWorld::host, ByteBufCodecs.BOOL, InWorld::mayHost, InWorld::new);
+
+        @Override
+        public Type<InWorld> type() {
+            return TYPE;
+        }
+    }
+
+    /** Host to member: do you want to host now? */
+    public record HostAsk(UUID world) implements CustomPacketPayload {
+        public static final Type<HostAsk> TYPE = named("host_ask");
+        static final StreamCodec<RegistryFriendlyByteBuf, HostAsk> CODEC =
+                StreamCodec.composite(UUIDUtil.STREAM_CODEC, HostAsk::world, HostAsk::new);
+
+        @Override
+        public Type<HostAsk> type() {
+            return TYPE;
+        }
+    }
+
+    /** Member to host: the answer. */
+    public record HostAnswer(boolean yes) implements CustomPacketPayload {
+        public static final Type<HostAnswer> TYPE = named("host_answer");
+        static final StreamCodec<RegistryFriendlyByteBuf, HostAnswer> CODEC =
+                StreamCodec.composite(ByteBufCodecs.BOOL, HostAnswer::yes, HostAnswer::new);
+
+        @Override
+        public Type<HostAnswer> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Host to everyone: the world is moving to another member's computer.
+     *
+     * @param to  the new host's name
+     * @param you this player is the new host, and has the newest copy
+     */
+    public record Moving(UUID world, String to, boolean you) implements CustomPacketPayload {
+        public static final Type<Moving> TYPE = named("moving");
+        static final StreamCodec<RegistryFriendlyByteBuf, Moving> CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, Moving::world, ByteBufCodecs.stringUtf8(NAME), Moving::to,
+                ByteBufCodecs.BOOL, Moving::you, Moving::new);
+
+        @Override
+        public Type<Moving> type() {
+            return TYPE;
+        }
+    }
+
     private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> named(String name) {
         return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChainLinkMod.MOD_ID, name));
     }
@@ -83,6 +145,10 @@ public final class CopyMessages {
         PayloadRegistrar r = event.registrar("1").optional();
         r.playToClient(Offer.TYPE, Offer.CODEC, (m, ctx) -> WorldCopies.onOffer(m));
         r.playToClient(Piece.TYPE, Piece.CODEC, (m, ctx) -> WorldCopies.onPiece(m));
+        r.playToClient(InWorld.TYPE, InWorld.CODEC, (m, ctx) -> HostSwitch.onInWorld(m));
+        r.playToClient(HostAsk.TYPE, HostAsk.CODEC, (m, ctx) -> HostSwitch.onHostAsk(m));
+        r.playToClient(Moving.TYPE, Moving.CODEC, (m, ctx) -> HostSwitch.onMoving(m));
+        r.playToServer(HostAnswer.TYPE, HostAnswer.CODEC, (m, ctx) -> SharedWorld.onHostAnswer((ServerPlayer) ctx.player(), m));
         r.playToServer(Ask.TYPE, Ask.CODEC, (m, ctx) -> SharedWorld.onAsk((ServerPlayer) ctx.player(), m));
         r.playToServer(Progress.TYPE, Progress.CODEC, (m, ctx) -> SharedWorld.onProgress((ServerPlayer) ctx.player(), m));
     }
