@@ -12,16 +12,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SharedInfoTest {
     private final Player sam = new Player(UUID.randomUUID(), "Sam"), alex = new Player(UUID.randomUUID(), "Alex_1");
+    private final UUID session = UUID.randomUUID();
 
     @Test
     void comesBackTheSame() {
-        SharedInfo info = new SharedInfo(sam, List.of(sam, alex), List.of(), "1:abc");
+        SharedInfo info = new SharedInfo(sam, List.of(sam, alex), List.of(), session, "1:abc");
         assertEquals(info, SharedInfo.decode(info.encode()));
     }
 
     @Test
     void listsEachPlayerOnce() {
-        assertEquals(List.of(sam, alex), new SharedInfo(sam, List.of(sam, alex, sam), List.of(), "").members());
+        assertEquals(List.of(sam, alex), new SharedInfo(sam, List.of(sam, alex, sam), List.of(), session, "").members());
     }
 
     @ParameterizedTest
@@ -33,7 +34,7 @@ class SharedInfoTest {
 
     @Test
     void refusesNamesThatArentMinecraftNames() {
-        String text = new SharedInfo(sam, List.of(sam), List.of(), "").encode();
+        String text = new SharedInfo(sam, List.of(sam), List.of(), session, "").encode();
         assertThrows(IllegalArgumentException.class, () -> SharedInfo.decode(text.replace("Sam", "\u00a7cSam Smith")));
     }
 }

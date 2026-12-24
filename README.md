@@ -59,8 +59,9 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 ### Shared worlds
 - Under **Your world > Shared world**, pick allowed friends to keep a copy of the world on their computer. Each friend is asked first and sees the size.
 - Friends' copies update when you leave with Save and Quit or close the world to friends. Only changed files are sent, and you can leave without waiting. Your own computer also keeps a copy.
+- **Update copies while you play**, in the same place, also updates them every 5, 10, 20 or 30 minutes, so less is lost if your game crashes. It's off by default, because saving the whole world can make the game stutter for a moment.
 - **Hand over** next to a friend's name moves the world to their computer. They're asked first, then get the newest copy, and everyone moves over.
-- If the host's game closes or the connection drops, friends with a copy can press **Take over**. Copies only update when the host leaves or hands over, so anything played since then isn't in them. The screen shows how old your copy is.
+- If the host's game closes or the connection drops, friends with a copy can press **Take over**. Anything played since the last update isn't in the copy. The screen shows how old your copy is.
 - Friends with a copy can also open the world from Singleplayer when nobody is hosting it. Missing mods stop it from opening, and a different mod version gives a warning. Everyone keeps their own inventory.
 - Moving by yourself to the new host needs Chain Link, Discord, and being Discord friends with the new host. Everyone else needs the new link.
 - Only one person should host at a time. Chain Link warns you when a Discord friend already has the world open, but can't prevent it. If it was played in two places, you choose which version continues, and the other is kept as a backup.

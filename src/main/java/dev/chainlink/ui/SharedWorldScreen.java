@@ -1,6 +1,8 @@
 package dev.chainlink.ui;
 
+import dev.chainlink.core.settings.Settings;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.CopyMessages.Progress;
 import dev.chainlink.shared.SharedWorld;
 import net.minecraft.ChatFormatting;
@@ -57,9 +59,31 @@ public final class SharedWorldScreen extends Screen {
                 cy += 10;
             }
             cy += 4;
+            cy = duringPlay(g, mx, my, ix, cy, iw) + 6;
             friends(g, mx, my, ix, cy, iw, y + h - footer - cy);
         }
         button(g, mx, my, ix + iw - 80, y + h - footer + 6, 80, Component.translatable("gui.done"), this::onClose);
+    }
+
+    /** Updating friends' copies every few minutes. Returns where it ends. */
+    private int duringPlay(GuiGraphics g, int mx, int my, int x, int y, int w) {
+        int minutes = ChainLinkSettings.get().copyMinutes();
+        Component value = minutes == 0 ? Component.translatable("options.off")
+                : Component.translatable("chainlink.shared.during.every", minutes);
+        int bw = Math.max(60, font.width(value) + 14), textW = w - bw - 8, ty = y;
+        for (var line : font.split(Component.translatable("chainlink.shared.during"), textW)) {
+            g.drawString(font, line, x, ty, Ore.WHITE, false);
+            ty += 10;
+        }
+        for (var line : font.split(Component.translatable("chainlink.shared.during.about"), textW)) {
+            g.drawString(font, line, x, ty, Ore.MUTED, false);
+            ty += 10;
+        }
+        button(g, mx, my, x + w - bw, y, bw, value, () -> {
+            List<Integer> all = Settings.COPY_MINUTES;
+            ChainLinkSettings.set(ChainLinkSettings.get().withCopyMinutes(all.get((all.indexOf(minutes) + 1) % all.size())));
+        });
+        return Math.max(ty, y + 18);
     }
 
     private void friends(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
