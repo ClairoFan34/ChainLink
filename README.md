@@ -15,12 +15,12 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ## Download
 
-Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.10**.
+Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.11**.
 
 | Your game | Jar |
 | --- | --- |
 | NeoForge 1.21.1 | `chainlink-<version>.jar` |
-| Forge 1.20.1 | `chainlink-forge-1.20.1-<version>.jar` (new, in releases after 0.1.0-alpha.10) |
+| Forge 1.20.1 | `chainlink-forge-1.20.1-<version>.jar` |
 
 Everyone who uses Chain Link in your group should have the same version. If you're updating, take the old Chain Link jar out of `mods` first.
 
@@ -93,6 +93,7 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 
 ## Known limits
 
+- The Forge 1.20.1 version is new. Discord sign-in and pop-ups, a real e4mc link, Google Drive sync, and playing on Windows or macOS haven't been tried with it yet.
 - Everyone in a world needs the same Minecraft version, so a 1.20.1 player can't join a 1.21.1 world. Copies and synced worlds from 1.21.1 can't be opened in 1.20.1 either, and Chain Link refuses them there instead of damaging them.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
@@ -130,7 +131,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ### Making a release
 
-Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.10`. GitHub builds and tests it on macOS and Windows and puts both jars in a draft pre-release, which you check and publish.
+Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.11`. GitHub builds and tests it on macOS and Windows and puts both jars in a draft pre-release, which you check and publish.
 
 ## Project layout
 
