@@ -33,7 +33,7 @@ public final class HostSwitch {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/shared");
     /** Reasons for a lost connection that mean the host is gone, not that they sent this player away. */
     private static final Set<String> HOST_GONE = Set.of("disconnect.endOfStream", "disconnect.timeout", "disconnect.lost",
-            "disconnect.genericReason", "multiplayer.disconnect.server_shutdown");
+            "disconnect.genericReason", "multiplayer.disconnect.generic", "multiplayer.disconnect.server_shutdown");
     private static final long JUST_LEFT_MS = 5_000;
 
     /** The shared world we're playing in at a friend's, or null. */
