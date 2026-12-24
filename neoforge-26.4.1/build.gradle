@@ -309,7 +309,7 @@ def shareSources = tasks.register('shareSources', Sync) {
         def base = generated.get().dir('dev/chainlink').asFile
         IN_FILE.each { path, changes ->
             def f = new File(base, path)
-            def text = f.getText('UTF-8')
+            def text = f.getText('UTF-8').replace('\r\n', '\n') // Windows, for the changes that span lines
             changes.each { from, to ->
                 if (!text.contains(from)) throw new GradleException("NeoForge ${newest_minecraft_version}: ${path} no longer has \"${from}\". Update IN_FILE in neoforge-26.4.1/build.gradle.")
                 text = text.replace(from, to)
