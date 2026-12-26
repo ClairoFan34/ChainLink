@@ -1,5 +1,6 @@
 package dev.chainlink.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.chainlink.discord.Social;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -56,7 +57,7 @@ public final class NamePromptScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (key == 257 || key == 335) {
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
             save();
             return true;
         }
@@ -66,9 +67,9 @@ public final class NamePromptScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, height / 2 - 52, 0xFFFFFF);
-        g.drawCenteredString(font, Component.translatable(looksOffline ? "chainlink.name.why_offline" : "chainlink.name.why", friendName), width / 2, height / 2 - 36, 0xAAAAAA);
-        g.drawCenteredString(font, error, width / 2, height / 2 + 44, 0xFF5555);
+        g.drawCenteredString(font, title, width / 2, height / 2 - 52, 0xFFFFFFFF);
+        g.drawCenteredString(font, Component.translatable(looksOffline ? "chainlink.name.why_offline" : "chainlink.name.why", friendName), width / 2, height / 2 - 36, 0xFFAAAAAA);
+        g.drawCenteredString(font, error, width / 2, height / 2 + 44, 0xFFFF5555);
     }
 
     @Override

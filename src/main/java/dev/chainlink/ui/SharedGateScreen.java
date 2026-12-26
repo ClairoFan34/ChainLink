@@ -4,6 +4,7 @@ import dev.chainlink.discord.Social;
 import dev.chainlink.shared.HostSwitch;
 import dev.chainlink.shared.HostedWorlds;
 import dev.chainlink.shared.HostedWorlds.Check;
+import dev.chainlink.shared.NewerWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -117,7 +118,7 @@ public final class SharedGateScreen extends AskScreen {
     private <T> void then(CompletableFuture<T> work, java.util.function.Consumer<T> next) {
         work.whenComplete((result, problem) -> {
             if (closed) return;
-            if (problem != null) ask(Component.translatable("chainlink.gate.failed"), again());
+            if (problem != null) ask(NewerWorld.whyNotOpened(problem), again());
             else next.accept(result);
         });
     }

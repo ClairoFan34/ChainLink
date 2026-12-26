@@ -3,7 +3,6 @@ package dev.chainlink.mods;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.mods.ModCheck;
 import dev.chainlink.core.mods.ModSet;
-import dev.chainlink.core.mods.StatusMods;
 import dev.chainlink.core.mods.StatusPing;
 import net.minecraft.SharedConstants;
 import net.minecraft.Util;
@@ -69,7 +68,7 @@ public final class JoinCheck {
             passedAt = Util.getMillis();
             join.run();
         };
-        Ask ask = new Ask(address);
+        Ask ask = new Ask(address, before);
         ModCheckScreen screen = new ModCheckScreen(before, worldName, result -> {
             if (!result.blocks()) accepted.add(result);
             go.run();
@@ -90,9 +89,11 @@ public final class JoinCheck {
     /** One question to a world, on its own thread. */
     private static final class Ask {
         private final ServerAddress address;
+        private final Screen before;
         private final StatusPing ping = new StatusPing();
 
-        Ask(ServerAddress address) {
+        Ask(ServerAddress address, Screen before) {
+            this.before = before;
             this.address = address;
         }
 
@@ -101,9 +102,9 @@ public final class JoinCheck {
                 Optional<ModSet> mods = Optional.empty();
                 try (ping) {
                     ServerAddress to = ServerRedirectHandler.createDnsSrvRedirectHandler().lookupRedirect(address).orElse(address);
-                    mods = StatusMods.read(ping.ask(address.getHost(), address.getPort(),
+                    mods = OtherVersion.read(ping.ask(address.getHost(), address.getPort(),
                             new InetSocketAddress(to.getHost(), to.getPort()),
-                            SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS));
+                            SharedConstants.getCurrentVersion().getProtocolVersion(), TIMEOUT_MS), before);
                     if (mods.isEmpty()) LOG.info("This world doesn't list its mods; joining without the check");
                 } catch (Throwable e) {
                     LOG.info("Couldn't ask the world for its mods; joining without the check ({})", e.getClass().getSimpleName());

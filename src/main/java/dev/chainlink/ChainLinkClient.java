@@ -30,7 +30,6 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import org.lwjgl.glfw.GLFW;
 import dev.chainlink.e4mc.E4mcBridge;
 import dev.chainlink.host.AllowListScreen;
 import dev.chainlink.host.HostSafety;
@@ -70,10 +69,10 @@ public final class ChainLinkClient {
     private static List<SafetyCheck.Warning> lastWarnings = List.of();
 
     public static final KeyMapping FRIENDS_KEY = new KeyMapping("key.chainlink.friends", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.chainlink");
+            InputConstants.Type.KEYSYM, InputConstants.KEY_K, "key.categories.chainlink");
 
     public static final KeyMapping JOIN_KEY = new KeyMapping("key.chainlink.join", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_J, "key.categories.chainlink");
+            InputConstants.Type.KEYSYM, InputConstants.KEY_J, "key.categories.chainlink");
 
     private ChainLinkClient() {}
 
@@ -413,7 +412,7 @@ public final class ChainLinkClient {
             int y = screen.height - 16 - 10 * (lastWarnings.size() - 1);
             for (SafetyCheck.Warning w : lastWarnings) {
                 event.getGuiGraphics().drawString(Minecraft.getInstance().font,
-                        Component.translatable("chainlink.short." + w.name().toLowerCase(Locale.ROOT)), 6, y, 0xFF5555);
+                        Component.translatable("chainlink.short." + w.name().toLowerCase(Locale.ROOT)), 6, y, 0xFFFF5555);
                 y += 10;
             }
         } catch (Throwable t) {

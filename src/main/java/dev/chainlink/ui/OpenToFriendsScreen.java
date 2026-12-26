@@ -1,5 +1,6 @@
 package dev.chainlink.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.chainlink.ChainLinkClient;
 import dev.chainlink.core.link.JoinAddress;
 import dev.chainlink.core.safety.SafetyCheck;
@@ -241,7 +242,7 @@ public final class OpenToFriendsScreen extends Screen {
         button(g, mx, my, x, y + h - 18, w, 18, Component.translatable("chainlink.open.by_name"), Ore.Style.DARK,
                 minecraft.getSingleplayerServer() != null, () -> minecraft.setScreen(new AllowListScreen(this)));
         int top = y + 12, bottom = y + h - 22;
-        search.visible = Social.get().ready();
+        search.setVisible(Social.get().ready());
         if (!Social.get().ready()) {
             for (var seq : font.split(Component.translatable("chainlink.open.no_discord"), w)) {
                 g.drawString(font, seq, x, top + 4, Ore.MUTED, false);
@@ -560,13 +561,14 @@ public final class OpenToFriendsScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (menu != null && key == 256) { // Esc closes the dropdown first
+        if (menu != null && key == InputConstants.KEY_ESCAPE) { // Esc closes the dropdown first
             menu = null;
             return true;
         }
         if (portFocused && lan != null) {
-            if (key == 259 && !lan.port.isEmpty()) lan.port = lan.port.substring(0, lan.port.length() - 1); // Backspace
-            if (key == 256 || key == 257 || key == 335 || key == 258) portFocused = false; // Esc, Enter, Tab: done typing
+            if (key == InputConstants.KEY_BACKSPACE && !lan.port.isEmpty()) lan.port = lan.port.substring(0, lan.port.length() - 1); // Backspace
+            if (key == InputConstants.KEY_ESCAPE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
+                    || key == InputConstants.KEY_TAB) portFocused = false; // Esc, Enter, Tab: done typing
             return true;
         }
         return super.keyPressed(key, scan, modifiers);

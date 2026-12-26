@@ -59,6 +59,7 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             mod_authors            : mod_authors,
             mod_description        : mod_description,
             e4mc_version_range     : e4mc_version_range,
+            e4mc_dependency        : 'required',
     ]
     inputs.properties replaceProperties
     expand replaceProperties

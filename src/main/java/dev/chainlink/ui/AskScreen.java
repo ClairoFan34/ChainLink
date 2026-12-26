@@ -31,7 +31,7 @@ abstract class AskScreen extends Screen {
         this.text = text;
         this.choices = List.of(choices);
         working = false;
-        if (minecraft != null) rebuildWidgets(); // else they're made when the screen opens
+        if (width > 0) rebuildWidgets(); // else they're made when the screen opens
     }
 
     /** 0 to 100, or -1 when it isn't known. Only drawn while something is going on. */

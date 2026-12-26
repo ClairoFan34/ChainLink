@@ -177,6 +177,7 @@ public final class HostedWorlds {
         Path fresh = WorldSwap.fresh(saves());
         try {
             store.restore(check.copy(), fresh);
+            NewerWorld.refuse(fresh);
             String name = prepare(fresh);
             Path folder = check.folder();
             if (folder != null) {

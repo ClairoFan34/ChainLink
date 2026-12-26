@@ -36,11 +36,11 @@ public final class OldItems {
         try {
             switch (type) {
                 // The parts themselves are blocks and mobs, so only what's in them can be an item.
-                case CHUNK -> insideEach(tag.getList("block_entities", Tag.TAG_COMPOUND), from);
-                case ENTITY_CHUNK -> insideEach(tag.getList("Entities", Tag.TAG_COMPOUND), from);
+                case CHUNK -> insideEach(tag.getList("block_entities", Tag.TAG_COMPOUND), from, to);
+                case ENTITY_CHUNK -> insideEach(tag.getList("Entities", Tag.TAG_COMPOUND), from, to);
                 case PLAYER -> {
                     attachments(tag);
-                    inside(tag, from);
+                    inside(tag, from, to);
                 }
                 default -> {}
             }
@@ -53,16 +53,16 @@ public final class OldItems {
     public static void modData(CompoundTag file) {
         try {
             int from = file.getInt("DataVersion");
-            if (from > 0 && from < OldWorld.NEW_ITEMS) inside(file, from);
+            if (from > 0 && from < OldWorld.NEW_ITEMS) inside(file, from, SharedConstants.getCurrentVersion().getDataVersion().getVersion());
         } catch (Throwable t) {
             warn(t);
         }
     }
 
-    private static void insideEach(ListTag things, int from) {
+    private static void insideEach(ListTag things, int from, int to) {
         for (int i = 0; i < things.size(); i++) {
             attachments(things.getCompound(i));
-            inside(things.getCompound(i), from);
+            inside(things.getCompound(i), from, to);
         }
     }
 
@@ -79,20 +79,20 @@ public final class OldItems {
         if (!now.isEmpty()) thing.put("neoforge:attachments", now);
     }
 
-    private static void inside(Tag tag, int from) {
+    private static void inside(Tag tag, int from, int to) {
         if (tag instanceof CompoundTag c) {
             for (String key : List.copyOf(c.getAllKeys())) {
                 Tag child = c.get(key);
-                if (child instanceof CompoundTag item && isOldItem(item)) c.put(key, child = item(item, from));
+                if (child instanceof CompoundTag item && isOldItem(item)) c.put(key, child = item(item, from, to));
                 if (child instanceof CompoundTag fluid) fluid(fluid);
-                inside(child, from);
+                inside(child, from, to);
             }
         } else if (tag instanceof ListTag list && list.getElementType() != Tag.TAG_STRING) {
             for (int i = 0; i < list.size(); i++) {
                 Tag child = list.get(i);
-                if (child instanceof CompoundTag item && isOldItem(item)) list.set(i, child = item(item, from));
+                if (child instanceof CompoundTag item && isOldItem(item)) list.set(i, child = item(item, from, to));
                 if (child instanceof CompoundTag fluid) fluid(fluid);
-                inside(child, from);
+                inside(child, from, to);
             }
         }
     }
@@ -103,10 +103,10 @@ public final class OldItems {
     }
 
     /** The item in the new form, or as it was when this game doesn't have it. */
-    private static CompoundTag item(CompoundTag old, int from) {
+    static CompoundTag item(CompoundTag old, int from, int to) {
         try {
-            Tag now = DataFixers.getDataFixer().update(References.ITEM_STACK, new Dynamic<Tag>(NbtOps.INSTANCE, old), from,
-                    SharedConstants.getCurrentVersion().getDataVersion().getVersion()).getValue();
+            Tag now = DataFixers.getDataFixer().update(References.ITEM_STACK, new Dynamic<Tag>(NbtOps.INSTANCE, old), from, to)
+                    .getValue();
             if (!(now instanceof CompoundTag c) || !c.contains("count", Tag.TAG_ANY_NUMERIC)) return old;
             ResourceLocation id = ResourceLocation.tryParse(c.getString("id"));
             if (id == null || BuiltInRegistries.ITEM.getHolder(id).isEmpty()) return old;
@@ -131,7 +131,7 @@ public final class OldItems {
         t.put("Fluid", fluid);
     }
 
-    private static void warn(Throwable t) {
+    static void warn(Throwable t) {
         if (warned) LOG.debug("Couldn't upgrade something from an old world", t);
         else LOG.warn("Couldn't upgrade something from an old world. Only the first time is logged", t);
         warned = true;

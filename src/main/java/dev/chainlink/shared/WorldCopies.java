@@ -143,6 +143,7 @@ public final class WorldCopies {
                 // the folder's can have characters replaced.
                 String name = free.startsWith(wanted) ? free : wanted;
                 store(world.id()).restore(copy, folder);
+                NewerWorld.refuseCopy(folder);
                 rename(folder, name);
                 return Optional.of(name);
             } catch (Throwable t) {

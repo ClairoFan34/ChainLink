@@ -46,43 +46,11 @@ public final class Ore {
     /** Behind the question mark of a player whose skin isn't known. */
     public static final int UNKNOWN_BG = 0xFF141415;
 
-    /**
-     * The chain icon: Minecraft's own chain block, drawn by the game in 3D, lying along the depth (Z) axis and seen
-     * from above at an angle, so it runs diagonally into the screen. On an 18x18 grey square.
-     */
-    private static final net.minecraft.world.item.ItemStack CHAIN =
-            new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CHAIN);
-    private static boolean chain3dBroken;
-
+    /** The chain icon on an 18x18 grey square. */
     public static void chainIcon(GuiGraphics g, int x, int y) {
         g.fill(x, y, x + 18, y + 18, BLACK);
         g.fill(x + 1, y + 1, x + 17, y + 17, ICON_BG);
-        if (!chain3dBroken) {
-            var pose = g.pose();
-            pose.pushPose();
-            try {
-                pose.translate(x + 9, y + 9, 150);
-                pose.scale(19, -19, 19); // block units to pixels; GUI y points down
-                pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(30));
-                pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(45));
-                pose.translate(-0.5, -0.5, -0.5);
-                var state = net.minecraft.world.level.block.Blocks.CHAIN.defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.ChainBlock.AXIS, net.minecraft.core.Direction.Axis.Z);
-                net.minecraft.client.Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, pose,
-                        g.bufferSource(), 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
-                g.flush();
-                return;
-            } catch (Throwable t) {
-                chain3dBroken = true; // fall back to the flat item from now on
-            } finally {
-                pose.popPose();
-            }
-        }
-        try {
-            g.renderItem(CHAIN, x + 1, y + 1);
-        } catch (Throwable ignored) {
-            // the grey square alone is fine
-        }
+        ChainIcon.draw(g, x, y);
     }
 
     public static void panel(GuiGraphics g, int x, int y, int w, int h) {
