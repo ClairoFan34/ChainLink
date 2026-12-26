@@ -2,7 +2,9 @@ package dev.chainlink.mods;
 
 import dev.chainlink.core.mods.ModCheck;
 import dev.chainlink.core.mods.ModSet.Mod;
+import dev.chainlink.ui.Hit;
 import dev.chainlink.ui.Ore;
+import dev.chainlink.ui.Scroller;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -22,8 +24,6 @@ final class ModCheckScreen extends Screen {
 
     private record Row(Mod mod, Component tag, boolean blocks, Component detail) {}
 
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
-
     private final Screen parent;
     private final String world;
     private final Consumer<ModCheck.Result> join;
@@ -32,7 +32,7 @@ final class ModCheckScreen extends Screen {
     private final List<Hit> hits = new ArrayList<>();
     private ModCheck.Result result;
     private boolean copied;
-    private int scroll;
+    private final Scroller list = new Scroller();
 
     ModCheckScreen(Screen parent, String world, Consumer<ModCheck.Result> join, Runnable cancel) {
         super(Component.translatable("chainlink.mods.checking", world));
@@ -87,24 +87,21 @@ final class ModCheckScreen extends Screen {
         int footer = wide ? 28 : 50;
         int listH = y + h - footer - cy;
         Ore.box(g, ix, cy, iw, listH, Ore.ROW_LINE);
-        int fit = Math.max(1, (listH - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, rows.size() - fit)));
-        int ry = cy + 2;
-        for (int i = scroll; i < Math.min(rows.size(), scroll + fit); i++, ry += ROW) {
+        int top = cy + 2, view = listH - 4, content = rows.size() * ROW;
+        int rw = content > view ? iw - Scroller.ROOM : iw;
+        int ry = top - list.begin(g, hits, ix, top, rw, view, content);
+        for (int i = 0; i < rows.size(); i++, ry += ROW) {
+            if (ry + ROW <= top || ry >= top + view) continue;
             Row r = rows.get(i);
             int tagW = font.width(r.tag()) + 8;
-            Ore.tag(g, font, ix + iw - 8 - tagW, ry + 6, r.tag(), r.blocks() ? Ore.BAD_BG : Ore.WARN_BG,
+            Ore.tag(g, font, ix + rw - 8 - tagW, ry + 6, r.tag(), r.blocks() ? Ore.BAD_BG : Ore.WARN_BG,
                     r.blocks() ? Ore.RED : Ore.AMBER);
-            int textW = iw - 24 - tagW;
+            int textW = rw - 24 - tagW;
             g.drawString(font, Ore.fit(font, r.mod().name(), textW), ix + 6, ry + 3, Ore.WHITE, false);
             g.drawString(font, Ore.fit(font, r.detail().getString(), textW), ix + 6, ry + 13, Ore.MUTED, false);
-            if (i < rows.size() - 1) g.fill(ix + 2, ry + ROW - 1, ix + iw - 4, ry + ROW, Ore.PANEL);
+            if (i < rows.size() - 1) g.fill(ix + 2, ry + ROW - 1, ix + rw - 4, ry + ROW, Ore.PANEL);
         }
-        if (rows.size() > fit) { // scroll bar
-            int track = listH - 4, thumb = Math.max(8, track * fit / rows.size());
-            int ty = cy + 2 + (track - thumb) * scroll / (rows.size() - fit);
-            g.fill(ix + iw - 4, ty, ix + iw - 2, ty + thumb, Ore.MUTED);
-        }
+        list.end(g, hits, ix + iw - 4, mx, my);
 
         int fy = y + h - footer + 4, gap = 4;
         int bw = wide ? (iw - gap * 3) / 4 : (iw - gap) / 2;
@@ -138,6 +135,7 @@ final class ModCheckScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -149,8 +147,19 @@ final class ModCheckScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 

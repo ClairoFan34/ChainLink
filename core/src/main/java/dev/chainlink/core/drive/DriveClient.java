@@ -1,5 +1,6 @@
 package dev.chainlink.core.drive;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -33,7 +34,7 @@ import java.util.function.LongConsumer;
  * a dropped connection, and change the small notes on them. Blocking, so use it from a worker thread.
  */
 public final class DriveClient {
-    private static final String FIELDS = "id,name,size,md5Checksum,modifiedTime,trashed,appProperties";
+    private static final String FIELDS = "id,name,size,md5Checksum,modifiedTime,trashed,appProperties,parents";
     private static final int PIECE = 8 << 20; // Google wants multiples of 256 KB
     private static final int TRIES = 6;
 
@@ -42,8 +43,9 @@ public final class DriveClient {
         String token(boolean renew) throws IOException;
     }
 
-    /** A file in Drive. Notes are only visible to Chain Link. */
-    public record DriveFile(String id, String name, long size, String md5, String modified, Map<String, String> notes) {}
+    /** A file or folder in Drive. Notes are only visible to Chain Link. {@code parent} is the folder it's in. */
+    public record DriveFile(String id, String name, long size, String md5, String modified, Map<String, String> notes,
+                            String parent) {}
 
     private final HttpClient http;
     private final GoogleAuth.Endpoints endpoints;
@@ -100,10 +102,47 @@ public final class DriveClient {
                 .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString()))).body()));
     }
 
+    public void rename(DriveFileId id, String name) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("name", name);
+        text(request(url(id)).header("Content-Type", "application/json; charset=UTF-8")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString())));
+    }
+
     /** Moves a file to Drive's trash, where the player can still get it back. */
     public void trash(DriveFileId id) throws IOException {
         text(request(url(id)).header("Content-Type", "application/json; charset=UTF-8")
                 .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"trashed\":true}")));
+    }
+
+    /** Makes a folder, inside {@code parent} or at the top of My Drive when that is null. */
+    public DriveFile createFolder(String name, DriveFileId parent, Map<String, String> notes) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("name", name);
+        body.addProperty("mimeType", "application/vnd.google-apps.folder");
+        if (parent != null) {
+            JsonArray parents = new JsonArray();
+            parents.add(parent.id());
+            body.add("parents", parents);
+        }
+        body.add("appProperties", notes(notes));
+        return file(json(text(request(endpoints.drive() + "/files?fields=" + enc(FIELDS))
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))).body()));
+    }
+
+    /** Puts a file in a folder, taking it out of where it was, and changes notes on it. Its contents stay. */
+    public void move(DriveFileId id, DriveFileId folder, Map<String, String> notes) throws IOException {
+        JsonObject o = get(endpoints.drive() + "/files/" + id.id() + "?fields=parents");
+        List<String> from = new ArrayList<>();
+        if (o.has("parents")) for (JsonElement e : o.getAsJsonArray("parents")) from.add(e.getAsString());
+        String url = url(id);
+        if (!from.remove(folder.id())) url += "&addParents=" + folder.id();
+        if (!from.isEmpty()) url += "&removeParents=" + enc(String.join(",", from));
+        JsonObject body = new JsonObject();
+        body.add("appProperties", notes(notes));
+        text(request(url).header("Content-Type", "application/json; charset=UTF-8")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(body.toString())));
     }
 
     /**
@@ -326,7 +365,8 @@ public final class DriveClient {
             }
             return new DriveFile(new DriveFileId(o.get("id").getAsString()).id(), o.get("name").getAsString(),
                     o.has("size") ? o.get("size").getAsLong() : 0, o.has("md5Checksum") ? o.get("md5Checksum").getAsString() : "",
-                    o.has("modifiedTime") ? o.get("modifiedTime").getAsString() : "", Map.copyOf(notes));
+                    o.has("modifiedTime") ? o.get("modifiedTime").getAsString() : "", Map.copyOf(notes),
+                    o.has("parents") ? o.getAsJsonArray("parents").get(0).getAsString() : "");
         } catch (RuntimeException e) {
             throw new DriveException(Kind.OTHER, "unexpected answer");
         }

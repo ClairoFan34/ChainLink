@@ -31,9 +31,7 @@ public final class HostingScreen extends Screen {
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
     private Component status = Component.empty();
-    private int scroll;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private final Scroller list = new Scroller();
 
     public HostingScreen(Screen parent) {
         super(Component.translatable("chainlink.host.title"));
@@ -183,32 +181,35 @@ public final class HostingScreen extends Screen {
         int footer = 34;
         int listH = y + h - footer - cy;
         Ore.box(g, ix, cy, iw, listH, 0xFF262728);
-        int rows = Math.max(1, (listH - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, allowedList.size() - rows)));
         Set<UUID> online = HostSafety.online();
-        int ry = cy + 2;
+        int top = cy + 2, view = listH - 4, content = allowedList.size() * ROW, barX = ix + iw - 4;
+        int rw = content > view ? iw - Scroller.ROOM : iw;
+        int ry = top - list.begin(g, hits, ix, top, rw, view, content);
+        int over = list.mouseY(mx, my);
         if (allowedList.isEmpty()) {
             g.drawString(font, Component.translatable("chainlink.allow.empty"), ix + 6, ry + 6, Ore.MUTED, false);
         }
-        for (int i = scroll; i < Math.min(allowedList.size(), scroll + rows); i++, ry += ROW) {
+        for (int i = 0; i < allowedList.size(); i++, ry += ROW) {
+            if (ry + ROW <= top || ry >= top + view) continue;
             HostSafety.Allowed a = allowedList.get(i);
             boolean isHost = a.id().equals(hostId);
             boolean here = online.contains(a.id());
             Ore.avatar(g, font, ix + 4, ry + 2, 18, a.name(), a.id(), !here && !isHost);
-            g.drawString(font, Ore.fit(font, a.name(), iw - 200), ix + 28, ry + 7, Ore.WHITE, false);
+            g.drawString(font, Ore.fit(font, a.name(), rw - 200), ix + 28, ry + 7, Ore.WHITE, false);
             Component tag = Component.translatable(isHost ? "chainlink.allow.you"
                     : here ? "chainlink.host.in_world" : "chainlink.host.can_join");
-            int tx = ix + iw - 66 - font.width(tag) - 14;
+            int tx = ix + rw - 66 - font.width(tag) - 14;
             Ore.tag(g, font, tx, ry + 5, tag, here ? Ore.OK_BG : Ore.PICK, here ? 0xFF9BD67E : Ore.MUTED);
             if (!isHost) {
-                button(g, mx, my, ix + iw - 62, ry + 2, 58, 18, Component.translatable("chainlink.allow.remove"),
+                button(g, mx, over, ix + rw - 62, ry + 2, 58, 18, Component.translatable("chainlink.allow.remove"),
                         Ore.Style.DARK, true, () -> {
                             HostSafety.remove(a.id());
                             status = Component.translatable("chainlink.allow.removed", a.name());
                         });
             }
-            if (i < allowedList.size() - 1) g.fill(ix + 2, ry + ROW - 1, ix + iw - 2, ry + ROW, Ore.ROW_LINE);
+            if (i < allowedList.size() - 1) g.fill(ix + 2, ry + ROW - 1, ix + rw - 2, ry + ROW, Ore.ROW_LINE);
         }
+        list.end(g, hits, barX, mx, my);
 
         // Footer: note and Done.
         int fy = y + h - footer + 8;
@@ -252,6 +253,7 @@ public final class HostingScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) {
                     minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
@@ -265,8 +267,19 @@ public final class HostingScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 

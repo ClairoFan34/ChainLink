@@ -25,9 +25,7 @@ public final class UpgradeScreen extends Screen {
     private final Set<Path> dropped = new LinkedHashSet<>();
     private List<OldWorld> worlds;
     private Component status = Component.empty();
-    private int scroll;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private final Scroller list = new Scroller();
 
     private UpgradeScreen(Screen parent) {
         super(Component.translatable("chainlink.upgrade.list.title"));
@@ -74,14 +72,19 @@ public final class UpgradeScreen extends Screen {
         cy += 24;
         int footer = 34, listH = y + h - footer - cy;
         Ore.box(g, ix, cy, iw, listH, Ore.ROW_LINE);
-        int count = worlds == null ? 0 : worlds.size(), fit = Math.max(1, (listH - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, count - fit));
+        int count = worlds == null ? 0 : worlds.size();
         if (count == 0) {
             var lines = font.split(Component.translatable(worlds == null ? "chainlink.copies.loading" : "chainlink.upgrade.list.none"), iw - 12);
             for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), ix + 6, cy + 8 + i * 10, Ore.MUTED, false);
         }
-        int ry = cy + 2;
-        for (int i = scroll; i < Math.min(count, scroll + fit); i++, ry += ROW) row(g, mx, my, worlds.get(i), ix, ry, iw);
+        int top = cy + 2, view = listH - 4, content = count * ROW;
+        int rw = content > view ? iw - Scroller.ROOM : iw;
+        int ry = top - list.begin(g, hits, ix, top, rw, view, content);
+        int over = list.mouseY(mx, my);
+        for (int i = 0; i < count; i++, ry += ROW) {
+            if (ry + ROW > top && ry < top + view) row(g, mx, over, worlds.get(i), ix, ry, rw);
+        }
+        list.end(g, hits, ix + iw - 4, mx, my);
 
         int fy = y + h - footer + 8;
         var lines = font.split(status, iw - 90);
@@ -116,6 +119,7 @@ public final class UpgradeScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -127,8 +131,19 @@ public final class UpgradeScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 
