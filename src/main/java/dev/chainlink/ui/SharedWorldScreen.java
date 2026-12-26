@@ -22,9 +22,7 @@ public final class SharedWorldScreen extends Screen {
     private static final int ROW = 24, PAD = 8;
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
-    private int scroll;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private final Scroller list = new Scroller();
 
     public SharedWorldScreen(Screen parent) {
         super(Component.translatable("chainlink.shared.title"));
@@ -90,14 +88,16 @@ public final class SharedWorldScreen extends Screen {
         UUID host = minecraft.getGameProfile().getId();
         List<HostSafety.Allowed> friends = HostSafety.allowed().stream().filter(a -> !a.id().equals(host)).toList();
         Ore.box(g, x, y, w, h, Ore.ROW_LINE);
-        int fit = Math.max(1, (h - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, friends.size() - fit)));
         if (friends.isEmpty()) {
             g.drawString(font, Ore.fit(font, Component.translatable("chainlink.shared.nobody").getString(), w - 12),
                     x + 6, y + 8, Ore.MUTED, false);
         }
-        int ry = y + 2;
-        for (int i = scroll; i < Math.min(friends.size(), scroll + fit); i++, ry += ROW) {
+        int top = y + 2, view = h - 4, content = friends.size() * ROW, barX = x + w - 4;
+        if (content > view) w -= Scroller.ROOM;
+        int ry = top - list.begin(g, hits, x, top, w, view, content);
+        my = list.mouseY(mx, my);
+        for (int i = 0; i < friends.size(); i++, ry += ROW) {
+            if (ry + ROW <= top || ry >= top + view) continue;
             HostSafety.Allowed a = friends.get(i);
             boolean member = SharedWorld.isMember(a.id());
             Component state = Component.translatable("chainlink.shared.state.none");
@@ -121,6 +121,7 @@ public final class SharedWorldScreen extends Screen {
             hits.add(new Hit(x, ry, w, ROW, () -> SharedWorld.setMember(a.id(), a.name(), !member)));
             g.drawString(font, Ore.fit(font, a.name(), nameW), x + 28, ry + 7, Ore.WHITE, false);
         }
+        list.end(g, hits, barX, mx, my);
     }
 
     private void confirmHandOver(HostSafety.Allowed friend) {
@@ -139,6 +140,7 @@ public final class SharedWorldScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -150,8 +152,19 @@ public final class SharedWorldScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 

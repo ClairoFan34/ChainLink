@@ -31,13 +31,11 @@ public final class FriendsScreen extends Screen {
 
     private final Screen parent;
     private EditBox search;
-    private int scroll;
+    private final Scroller list = new Scroller();
     private Component status = Component.empty();
     private final List<Hit> hits = new ArrayList<>();
     /** Names on the whitelist this frame, compared case-insensitively. */
     private final Set<String> allowedNow = new HashSet<>();
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     public FriendsScreen(Screen parent) {
         super(Component.translatable("chainlink.friends.title"));
@@ -51,7 +49,7 @@ public final class FriendsScreen extends Screen {
                 Component.translatable("chainlink.friends.search"));
         search.setHint(Component.translatable("chainlink.friends.search"));
         search.setValue(typed);
-        search.setResponder(s -> scroll = 0);
+        search.setResponder(s -> list.top());
         addRenderableWidget(search);
     }
 
@@ -150,7 +148,7 @@ public final class FriendsScreen extends Screen {
         Ore.button(g, font, x, y, w, 16, label, selected ? Ore.Style.GREEN : Ore.Style.LIGHT, hovered, true);
         if (!selected) hits.add(new Hit(x, y, w, 16, () -> {
             showOthers = others;
-            scroll = 0;
+            list.top();
         }));
     }
 
@@ -163,10 +161,10 @@ public final class FriendsScreen extends Screen {
 
         int total = 0;
         for (FriendView.Group grp : groups) total += HEADER + grp.friends().size() * ROW;
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, total - h)));
-
-        g.enableScissor(x + 1, y, x + w - 1, y + h);
-        int cy = y - scroll;
+        int barX = x + w - 4;
+        if (total > h) w -= Scroller.ROOM;
+        int cy = y - list.begin(g, hits, x + 1, y, w - 2, h, total);
+        int over = list.mouseY(mx, my);
         if (groups.isEmpty()) {
             int ty = cy + 8;
             String empty = !search.getValue().isBlank() ? "chainlink.open.no_match" : showOthers ? "chainlink.friends.empty_others" : "chainlink.friends.empty";
@@ -181,15 +179,14 @@ public final class FriendsScreen extends Screen {
             }
             cy += HEADER;
             for (FriendView.Friend f : grp.friends()) {
-                if (cy + ROW > y && cy < y + h) drawRow(g, mx, my, x, cy, w, f, hosting, y, h);
+                if (cy + ROW > y && cy < y + h) drawRow(g, mx, over, x, cy, w, f, hosting);
                 cy += ROW;
             }
         }
-        g.disableScissor();
+        list.end(g, hits, barX, mx, my);
     }
 
-    private void drawRow(GuiGraphics g, int mx, int my, int x, int y, int w, FriendView.Friend f, boolean hosting,
-                         int clipTop, int clipH) {
+    private void drawRow(GuiGraphics g, int mx, int my, int x, int y, int w, FriendView.Friend f, boolean hosting) {
         g.fill(x + 1, y, x + w - 1, y + 1, Ore.ROW_LINE);
         boolean dim = f.section() == FriendView.Section.OFFLINE;
         Ore.avatar(g, font, x + 8, y + 5, 18, f.displayName(), f.minecraftName(), dim);
@@ -224,8 +221,6 @@ public final class FriendsScreen extends Screen {
         if (tag != null) Ore.tag(g, font, tx + font.width(name) + 6, y + 3, tag, tagBg, tagFg);
         g.drawString(font, Ore.fit(font, subtitle(f), Math.max(20, textRight - tx)), tx, y + 16, Ore.MUTED, false);
 
-        boolean visible = by >= clipTop && by + bh <= clipTop + clipH;
-        if (!visible) return;
         // Chain Link friendship (kept by Discord). Everyone on this list is already a Discord friend, and Discord
         // answers "already friends" to a Chain Link request between Discord friends, so there's no "Add friend"
         // here: only a request someone already sent us can be accepted.
@@ -387,6 +382,7 @@ public final class FriendsScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit h : List.copyOf(hits)) {
                 if (Ore.inside(mx, my, h.x(), h.y(), h.w(), h.h())) {
                     minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
@@ -400,8 +396,19 @@ public final class FriendsScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) (dy * 14));
+        list.wheel(dy);
         return true;
     }
 

@@ -52,6 +52,26 @@ public abstract class NewScreen extends Screen {
         return mouseClicked(event.x(), event.y(), event.button());
     }
 
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        return super.mouseDragged(click, dx, dy);
+    }
+
+    @Override
+    public final boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        click = event;
+        return mouseDragged(event.x(), event.y(), event.button(), dx, dy);
+    }
+
+    public boolean mouseReleased(double x, double y, int button) {
+        return super.mouseReleased(click);
+    }
+
+    @Override
+    public final boolean mouseReleased(MouseButtonEvent event) {
+        click = event;
+        return mouseReleased(event.x(), event.y(), event.button());
+    }
+
     /** @param key one of the {@code InputConstants.KEY_} constants, which have other values than in 1.21.1 */
     public boolean keyPressed(int key, int scan, int modifiers) {
         return super.keyPressed(this.key);

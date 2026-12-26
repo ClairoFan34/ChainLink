@@ -35,12 +35,12 @@ public final class UpgradeWorldScreen extends Screen {
     private final List<Warning> warnings = new ArrayList<>();
     private Component size = Component.empty();
     private boolean understood;
-    private int scroll, scrollMax;
+    private final Scroller list = new Scroller();
+    /** How tall the warnings were when last drawn. */
+    private int textHeight;
     private WorldUpgrade work;
     private WorldUpgrade.Done done;
     private Component problem;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     private record Warning(int color, Component title, Component text) {}
 
@@ -126,9 +126,9 @@ public final class UpgradeWorldScreen extends Screen {
 
     private void asking(GuiGraphics g, int mx, int my, int x, int y, int w, int fy) {
         int textW = w - 16, bottom = fy - 4;
-        int[] ty = {y + 2 - scroll};
+        int known = textHeight;
+        int[] ty = {y + 2 - list.begin(g, hits, x, y, w, bottom - y, known)};
         int top = ty[0];
-        g.enableScissor(x, y, x + w, bottom);
         text(g, Component.translatable("chainlink.upgrade.about", world.name(), world.version()).append(" ").append(size), x, w - 6, ty, Ore.WHITE);
         ty[0] += 5;
         for (Warning warning : warnings) {
@@ -138,18 +138,11 @@ public final class UpgradeWorldScreen extends Screen {
             g.fill(x, from, x + 2, ty[0] - 1, warning.color());
             ty[0] += 6;
         }
-        g.disableScissor();
-        int all = ty[0] - top, room = bottom - y;
-        scrollMax = Math.max(0, all - room);
-        scroll = Math.min(scroll, scrollMax);
-        if (scrollMax > 0) {
-            int bar = Math.max(10, room * room / all), by = y + (room - bar) * scroll / scrollMax;
-            g.fill(x + w - 3, y, x + w, bottom, Ore.ROW_LINE);
-            g.fill(x + w - 3, by, x + w, by + bar, Ore.PANEL_EDGE);
-        }
+        textHeight = ty[0] - top;
+        list.end(g, hits, x + w - 3, mx, my);
 
         // Only once everything was on the screen.
-        boolean read = scroll >= scrollMax;
+        boolean read = known > 0 && list.atEnd();
         Component agree = problem != null ? problem : Component.translatable(read || understood ? "chainlink.upgrade.understood" : "chainlink.upgrade.scroll");
         if (problem == null && (read || understood)) {
             Ore.checkbox(g, font, x, fy + 2, understood);
@@ -201,6 +194,7 @@ public final class UpgradeWorldScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -212,8 +206,19 @@ public final class UpgradeWorldScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, Math.min(scrollMax, scroll - (int) Math.signum(dy) * 20));
+        list.wheel(dy);
         return true;
     }
 

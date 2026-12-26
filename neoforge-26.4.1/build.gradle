@@ -140,9 +140,6 @@ def IN_FILE = [
         'mods/ModCheckScreen.java': [
                 '.sayNow(': '.saySystemNow(',
         ],
-        'host/AllowListScreen.java': [
-                'Minecraft.getInstance().tell(': 'Minecraft.getInstance().schedule(',
-        ],
         'ui/ChannelScreen.java': [
                 'box.setFormatter(': 'box.addFormatter(',
         ],

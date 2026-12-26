@@ -29,9 +29,7 @@ public final class CopiesScreen extends Screen {
     private List<WorldCopies.World> worlds;
     private Component status = Component.empty();
     private boolean busy;
-    private int scroll;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
+    private final Scroller list = new Scroller();
 
     /** A world's heading when {@code copy} is null, else one of its copies. */
     private record Row(WorldCopies.World world, WorldStore.Copy copy, boolean newest) {}
@@ -79,15 +77,19 @@ public final class CopiesScreen extends Screen {
         int footer = 30, listH = y + h - footer - cy;
         Ore.box(g, ix, cy, iw, listH, Ore.ROW_LINE);
         List<Row> rows = rows();
-        int fit = Math.max(1, (listH - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, rows.size() - fit)));
         if (rows.isEmpty()) {
             var lines = font.split(Component.translatable(worlds == null ? "chainlink.copies.loading" : "chainlink.copies.none"),
                     iw - 12);
             for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), ix + 6, cy + 8 + i * 10, Ore.MUTED, false);
         }
-        int ry = cy + 2;
-        for (int i = scroll; i < Math.min(rows.size(), scroll + fit); i++, ry += ROW) row(g, mx, my, rows.get(i), ix, ry, iw);
+        int top = cy + 2, view = listH - 4, content = rows.size() * ROW;
+        int rw = content > view ? iw - Scroller.ROOM : iw;
+        int ry = top - list.begin(g, hits, ix, top, rw, view, content);
+        int over = list.mouseY(mx, my);
+        for (int i = 0; i < rows.size(); i++, ry += ROW) {
+            if (ry + ROW > top && ry < top + view) row(g, mx, over, rows.get(i), ix, ry, rw);
+        }
+        list.end(g, hits, ix + iw - 4, mx, my);
 
         int fy = y + h - footer + 6;
         g.drawString(font, Ore.fit(font, status.getString(), iw - 90), ix, fy + 5, Ore.AMBER, false);
@@ -168,6 +170,7 @@ public final class CopiesScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -179,8 +182,19 @@ public final class CopiesScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return list.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        list.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 

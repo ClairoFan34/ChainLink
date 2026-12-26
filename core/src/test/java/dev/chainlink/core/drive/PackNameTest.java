@@ -76,4 +76,28 @@ class PackNameTest {
         Files.writeString(cfg, "name=Society: Sunlit Valley\nManagedPackVersionName=Society: Sunlit Valley 4.2.3\n");
         assertEquals(new PackName.Pack("Society: Sunlit Valley", "4.2.3"), PackName.find(g, Map.of()));
     }
+
+    @Test
+    void keepsOnlyTheNumberFromATitle() {
+        String name = "Society: Sunlit Valley";
+        for (String title : new String[]{name + " 4.2.3 " + name, name + " " + name + " 4.2.3", "Society Sunlit Valley - 4.2.3",
+                "Society-Sunlit-Valley-4.2.3", "Sunlit Valley for Forge 4.2.3"}) {
+            assertEquals("4.2.3", new PackName.Pack(name, title).version(), title);
+        }
+        assertEquals("2.45-beta.1", new PackName.Pack("ATM", "2.45-beta.1").version());
+        assertEquals("", new PackName.Pack(name, name).version());
+        assertEquals(name + " (1.20.1)", PackName.folder(dir, Map.of("INST_NAME", name), "Forge", "1.20.1"));
+    }
+
+    @Test
+    void saysADoubledNameOnce() throws Exception {
+        String name = "Society: Sunlit Valley";
+        Path g = game("Sunlit/minecraft");
+        Files.writeString(g.getParent().resolve("instance.cfg"), "name=" + name + " " + name + " 4.2.3\nManagedPack=true\n"
+                + "ManagedPackName=Society-Sunlit-Valley-4.2.3\nManagedPackVersionName=" + name + " 4.2.3\n");
+        assertEquals(new PackName.Pack(name, "4.2.3"), PackName.find(g, Map.of()));
+        assertEquals(name + " (1.20.1)", PackName.folder(g, Map.of(), "Forge", "1.20.1"));
+        assertEquals("Duck Duck", new PackName.Pack("Duck Duck", "1.0").name());
+        assertEquals("SkyFactory 4", new PackName.Pack("SkyFactory 4", "4.2.4").name());
+    }
 }

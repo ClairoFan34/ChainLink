@@ -42,12 +42,16 @@ public final class OpenToFriendsScreen extends Screen {
     private static final int ROW = 24;
     /** Space between a section's box and what's in it, and the width of the settings inside theirs. */
     private static final int BOX_PAD = 5, SIDE_W = 174;
+    /** From one setting's box to the next, and from its edge to what's inside. */
+    private static final int NEXT = 28, INSET = 5;
     private final Screen parent;
     private final Set<Long> picked = new LinkedHashSet<>();
     /** "Also post the link to the Discord channel": off every time, the host ticks it when they want it. */
     private boolean postToChannel;
     private final List<Hit> hits = new ArrayList<>();
-    private int scroll;
+    private final Scroller friends = new Scroller(), side = new Scroller();
+    /** Where the settings panel begins, to tell which of the two the mouse wheel is over. */
+    private int sideX;
     private EditBox search;
     private static final int SEARCH_H = 16, HEADING = 14;
     private Component status = Component.empty();
@@ -55,7 +59,6 @@ public final class OpenToFriendsScreen extends Screen {
     /** Vanilla's Open to LAN settings (game mode, commands, port). Made when the screen first opens. */
     private LanSettings lan;
     /** The right-hand panel (LAN settings, world rules, join link) scrolls on its own. */
-    private int sideScroll, sideX = Integer.MAX_VALUE;
     private boolean portFocused;
     /** The dropdown whose list is open (Game Mode or Difficulty), or null. */
     private Menu menu;
@@ -84,8 +87,6 @@ public final class OpenToFriendsScreen extends Screen {
     private static final int MIN_PORT = 1024, MAX_PORT = 65535;
     private static final List<GameType> MODES = List.of(GameType.SURVIVAL, GameType.CREATIVE, GameType.ADVENTURE, GameType.SPECTATOR);
     private static final List<Difficulty> DIFFICULTIES = List.of(Difficulty.PEACEFUL, Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD);
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     public OpenToFriendsScreen(Screen parent) {
         super(Component.translatable("chainlink.open.title"));
@@ -128,7 +129,7 @@ public final class OpenToFriendsScreen extends Screen {
         search = new EditBox(font, 0, 0, 100, SEARCH_H, Component.translatable("chainlink.friends.search")); // placed when drawn
         search.setHint(Component.translatable("chainlink.friends.search"));
         search.setValue(typed);
-        search.setResponder(s -> scroll = 0);
+        search.setResponder(s -> friends.top());
         addWidget(search); // drawn by drawPicker, on top of the panel
     }
 
@@ -164,13 +165,13 @@ public final class OpenToFriendsScreen extends Screen {
         g.fill(x + 1, y + 1, x + w - 1, y + 22, Ore.BLACK);
         g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.heading", world).getString(), w - 16), x + 8, y + 8, Ore.WHITE, false);
 
-        // Two separate boxes in different shades: who can join (darker) and the scrolling settings (lighter).
+        // Two separate boxes: who can join, and the settings.
         int boxY = y + 26, boxH = h - 26 - 38;
         int sideBoxW = SIDE_W + BOX_PAD + 8; // the scrollbar sits in the wider right margin
         int sideBoxX = x + w - 6 - sideBoxW;
         int pickBoxX = x + 6, pickBoxW = sideBoxX - 5 - pickBoxX;
         Ore.box(g, pickBoxX, boxY, pickBoxW, boxH, Ore.SECTION_DARK);
-        Ore.box(g, sideBoxX, boxY, sideBoxW, boxH, Ore.SECTION_LIGHT);
+        Ore.box(g, sideBoxX, boxY, sideBoxW, boxH, Ore.SECTION_DARK);
         int colY = boxY + BOX_PAD, listH = boxH - 2 * BOX_PAD;
         drawPicker(g, mx, my, pickBoxX + BOX_PAD, colY, pickBoxW - 2 * BOX_PAD, listH);
         drawSide(g, mx, my, sideBoxX + BOX_PAD, colY, SIDE_W, listH, server);
@@ -264,12 +265,11 @@ public final class OpenToFriendsScreen extends Screen {
             list.addAll(group.friends());
         }
         int contentH = list.size() * ROW + headings.size() * HEADING;
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentH - (bottom - top))));
         if (list.isEmpty()) {
             g.drawString(font, Ore.fit(font, Component.translatable("chainlink.open.no_match").getString(), w), x, top + 4, Ore.MUTED, false);
         }
-        g.enableScissor(x, top, x + w, bottom);
-        int cy = top - scroll;
+        int cy = top - friends.begin(g, hits, x, top, w, bottom - top, contentH);
+        int over = friends.mouseY(mx, my);
         for (int i = 0; i < list.size(); i++) {
             FriendView.Friend f = list.get(i);
             if (headings.containsKey(i)) {
@@ -284,21 +284,20 @@ public final class OpenToFriendsScreen extends Screen {
                 if (on) g.drawString(font, "✔", x + 6, cy + 7, Ore.WHITE, false);
                 Ore.avatar(g, font, x + 20, cy + 3, 16, f.displayName(), f.minecraftName(), offline);
                 g.drawString(font, Ore.fit(font, f.displayName(), w - 140), x + 40, cy + 7, offline ? Ore.MUTED : Ore.WHITE, false);
-                boolean rowVisible = cy >= top && cy + ROW - 2 <= bottom;
                 if (f.minecraftName().isPresent()) {
                     if (FriendView.isNickname(f.displayName(), f.minecraftName())) {
                         String n = f.minecraftName().get();
                         g.drawString(font, n, x + w - 6 - font.width(n), cy + 7, Ore.MUTED, false);
                     }
-                    if (rowVisible) hits.add(new Hit(x, cy, w, ROW - 2, () -> toggle(f.discordId())));
-                } else if (rowVisible) {
-                    button(g, mx, my, x + w - 66, cy + 2, 62, 18, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
+                    hits.add(new Hit(x, cy, w, ROW - 2, () -> toggle(f.discordId())));
+                } else {
+                    button(g, mx, over, x + w - 66, cy + 2, 62, 18, Component.translatable("chainlink.friends.add_name"), Ore.Style.LIGHT, true,
                             () -> minecraft.setScreen(new NamePromptScreen(this, f.discordId(), f.displayName())));
                 }
             }
             cy += ROW;
         }
-        g.disableScissor();
+        friends.end(g, hits, x + w + 2, mx, my);
     }
 
     /**
@@ -307,26 +306,9 @@ public final class OpenToFriendsScreen extends Screen {
      */
     private void drawSide(GuiGraphics g, int mx, int my, int x, int y, int w, int h, IntegratedServer server) {
         sideX = x - BOX_PAD;
-        int first = hits.size();
-        int maxScroll = Math.max(0, sideContentH - h);
-        sideScroll = Math.max(0, Math.min(sideScroll, maxScroll));
-        g.enableScissor(x, y, x + w, y + h);
-        int end = drawSideContent(g, mx, my, x, y - sideScroll, w, server);
-        g.disableScissor();
-        sideContentH = end - (y - sideScroll);
-        // Only the visible part of the panel can be clicked.
-        for (int i = hits.size() - 1; i >= first; i--) {
-            Hit hit = hits.get(i);
-            int top = Math.max(hit.y(), y), bottom = Math.min(hit.y() + hit.h(), y + h);
-            if (bottom <= top) hits.remove(i);
-            else hits.set(i, new Hit(hit.x(), top, hit.w(), bottom - top, hit.action()));
-        }
-        if (sideContentH > h) { // scrollbar in the panel's right margin
-            int barH = Math.max(12, h * h / sideContentH);
-            int barY = y + (h - barH) * sideScroll / Math.max(1, sideContentH - h);
-            g.fill(x + w + 2, y, x + w + 4, y + h, Ore.ROW_LINE);
-            g.fill(x + w + 2, barY, x + w + 4, barY + barH, Ore.LIGHT_LOW);
-        }
+        int top = y - side.begin(g, hits, x, y, w, h, sideContentH);
+        sideContentH = drawSideContent(g, mx, side.mouseY(mx, my), x, top, w, server) - top;
+        side.end(g, hits, x + w + 2, mx, my);
     }
 
     private int sideContentH;
@@ -350,17 +332,21 @@ public final class OpenToFriendsScreen extends Screen {
         if (!open && lan != null) {
             g.drawString(font, Component.translatable("lanServer.otherPlayers"), x, cy, Ore.MUTED, false);
             cy += 12;
-            dropdown(g, mx, my, x, cy, w, Component.translatable("selectWorld.gameMode"),
+            setting(g, x, cy, w);
+            dropdown(g, mx, my, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("selectWorld.gameMode"),
                     MODES.stream().map(GameType::getShortDisplayName).toList(), Math.max(0, MODES.indexOf(lan.gameMode)), true,
                     i -> lan.gameMode = MODES.get(i));
-            cy += 24;
-            checkRow(g, x, cy, w, Component.translatable("selectWorld.allowCommands"), lan.allowCommands,
+            cy += NEXT;
+            setting(g, x, cy, w);
+            checkRow(g, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("selectWorld.allowCommands"), lan.allowCommands,
                     () -> lan.allowCommands = !lan.allowCommands);
-            cy += 24;
+            cy += NEXT;
             // Right under its checkbox, which also turns it off again.
             if (lan.allowCommands) cy = warning(g, mx, my, x, cy, w, "chainlink.check.commands_all", null);
-            g.drawString(font, Component.translatable("lanServer.port"), x, cy + 6, Ore.WHITE, false);
-            int bx = x + w - 90;
+            setting(g, x, cy, w);
+            cy += 3;
+            g.drawString(font, Component.translatable("lanServer.port"), x + INSET, cy + 6, Ore.WHITE, false);
+            int bx = x + w - INSET - 90;
             Component error = portError();
             Ore.box(g, bx, cy, 90, 20, Ore.BLACK);
             if (portFocused) g.renderOutline(bx, cy, 90, 20, error == null ? Ore.WHITE : Ore.RED);
@@ -371,7 +357,7 @@ public final class OpenToFriendsScreen extends Screen {
                 g.drawString(font, lan.port + (caret ? "_" : ""), bx + 4, cy + 6, error == null ? 0xFFD4D6D9 : Ore.RED, false);
             }
             hits.add(new Hit(bx, cy, 90, 20, () -> portFocused = true));
-            cy += 24;
+            cy += NEXT - 3;
             if (error != null) {
                 for (var seq : font.split(error, w)) {
                     g.drawString(font, seq, x, cy, Ore.RED, false);
@@ -379,54 +365,67 @@ public final class OpenToFriendsScreen extends Screen {
                 }
                 cy += 2;
             }
-            cy += 8;
+            cy += 6;
         }
 
         if (server != null && rules != null) {
             g.drawString(font, Component.translatable("chainlink.rules.title"), x, cy, Ore.MUTED, false);
             cy += 12;
-            dropdown(g, mx, my, x, cy, w, Component.translatable("options.difficulty"),
+            setting(g, x, cy, w);
+            dropdown(g, mx, my, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("options.difficulty"),
                     DIFFICULTIES.stream().map(Difficulty::getDisplayName).toList(), DIFFICULTIES.indexOf(rules.difficulty()),
                     WorldRules.canChangeDifficulty(server), i -> setRules(server, rules.withDifficulty(DIFFICULTIES.get(i))));
-            cy += 24;
-            checkRow(g, x, cy, w, Component.translatable("chainlink.rules.pvp"), rules.pvp(),
+            cy += NEXT;
+            setting(g, x, cy, w);
+            checkRow(g, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("chainlink.rules.pvp"), rules.pvp(),
                     () -> setRules(server, rules.withPvp(!rules.pvp())));
-            cy += 20;
-            checkRow(g, x, cy, w, Component.translatable("gamerule.keepInventory"), rules.keepInventory(),
+            cy += NEXT;
+            setting(g, x, cy, w);
+            checkRow(g, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("gamerule.keepInventory"), rules.keepInventory(),
                     () -> setRules(server, rules.withKeepInventory(!rules.keepInventory())));
-            cy += 20;
-            checkRow(g, x, cy, w, Component.translatable("chainlink.rules.one_sleeper"), rules.oneSleeper(),
+            cy += NEXT;
+            setting(g, x, cy, w);
+            checkRow(g, x + INSET, cy + 3, w - 2 * INSET, Component.translatable("chainlink.rules.one_sleeper"), rules.oneSleeper(),
                     () -> setRules(server, rules.withOneSleeper(!rules.oneSleeper())));
-            cy += 28;
+            cy += NEXT + 6;
         }
 
         g.drawString(font, Component.translatable("chainlink.open.without"), x, cy, Ore.MUTED, false);
         cy += 12;
         String addr = ChainLinkClient.LINK.address().map(JoinAddress::serverAddress).orElse("—");
-        Ore.box(g, x, cy, w - 58, 20, Ore.BLACK);
-        g.drawString(font, Ore.fit(font, addr, w - 66), x + 4, cy + 6, 0xFFD4D6D9, false);
+        setting(g, x, cy, w);
+        cy += 3;
+        Ore.box(g, x + INSET, cy, w - 58 - 2 * INSET, 20, Ore.BLACK);
+        g.drawString(font, Ore.fit(font, addr, w - 66 - 2 * INSET), x + INSET + 4, cy + 6, 0xFFD4D6D9, false);
         boolean canCopy = ChainLinkClient.LINK.current().isOpen() && HostSafety.sharingAllowed();
-        button(g, mx, my, x + w - 54, cy, 54, 20, Component.translatable("chainlink.button.copy_short"), Ore.Style.LIGHT, canCopy, () -> {
+        button(g, mx, my, x + w - INSET - 54, cy, 54, 20, Component.translatable("chainlink.button.copy_short"), Ore.Style.LIGHT, canCopy, () -> {
             ChainLinkClient.CopyResult r = ChainLinkClient.copyLink();
             status = Component.translatable("chainlink.copy." + r.name().toLowerCase(Locale.ROOT));
         });
-        cy += 26;
+        cy += NEXT - 3;
 
         // Optional channel post.
         if (dev.chainlink.share.ChannelPost.supported()) {
             var hook = dev.chainlink.share.ChannelPost.webhook();
+            setting(g, x, cy, w);
+            cy += 5;
             if (hook.isPresent()) {
-                Ore.checkbox(g, font, x, cy + 2, postToChannel);
-                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18),
-                        x + 16, cy + 4, Ore.WHITE, false);
-                hits.add(new Hit(x, cy, w, 16, () -> postToChannel = !postToChannel));
+                Ore.checkbox(g, font, x + INSET, cy + 2, postToChannel);
+                g.drawString(font, Ore.fit(font, Component.translatable("chainlink.channel.also_post").getString(), w - 18 - 2 * INSET),
+                        x + INSET + 16, cy + 4, Ore.WHITE, false);
+                hits.add(new Hit(x + INSET, cy, w - 2 * INSET, 16, () -> postToChannel = !postToChannel));
             } else {
-                button(g, mx, my, x, cy, w, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
+                button(g, mx, my, x + INSET, cy, w - 2 * INSET, 16, Component.translatable("chainlink.channel.set_up_long"), Ore.Style.DARK,
                         true, () -> minecraft.setScreen(new ChannelScreen(this)));
             }
-            cy += 20;
+            cy += NEXT - 5;
         }
         return cy;
+    }
+
+    /** The box behind one setting, like a friend's row on the left. */
+    private static void setting(GuiGraphics g, int x, int y, int w) {
+        Ore.box(g, x, y, w, NEXT - 2, Ore.PICK);
     }
 
     /** Null when the typed port is fine (or empty: any free port). Same range and check as vanilla. */
@@ -528,6 +527,7 @@ public final class OpenToFriendsScreen extends Screen {
         boolean closing = menu != null;
         menu = null; // any click closes the dropdown: on a row it also picks that one
         if (button == 0) {
+            if (!closing && (friends.click(mx, my) || side.click(mx, my))) return true;
             // Buttons are added after their row, so check from the end: a row's button wins over the row.
             for (int i = hits.size() - 1; i >= 0; i--) {
                 Hit h = hits.get(i);
@@ -543,10 +543,21 @@ public final class OpenToFriendsScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return friends.drag(my) || side.drag(my) || super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        friends.release();
+        side.release();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
         menu = null;
-        if (x >= sideX) sideScroll = Math.max(0, sideScroll - (int) (dy * 12));
-        else scroll = Math.max(0, scroll - (int) (dy * 12));
+        (x >= sideX ? side : friends).wheel(dy);
         return true;
     }
 

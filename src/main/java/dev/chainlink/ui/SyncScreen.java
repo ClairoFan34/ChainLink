@@ -38,10 +38,9 @@ public final class SyncScreen extends Screen {
     private boolean closed;
     private int reloads;
     private WorldSync.Found found;
-    private int scroll, ticks;
+    private int ticks;
+    private final Scroller list = new Scroller();
     private boolean working;
-
-    private record Hit(int x, int y, int w, int h, Runnable action) {}
 
     /** A line of the list: a world, or else a heading, which has a folder when it stands for one in Drive. */
     private record Line(WorldSync.World world, Component heading, DriveFile folder) {
@@ -152,21 +151,26 @@ public final class SyncScreen extends Screen {
     private void worlds(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
         Ore.box(g, x, y, w, h, Ore.ROW_LINE);
         List<Line> all = lines();
-        // The furthest the list scrolls is where its end comes into view.
-        int last = all.size(), room = h - 4;
-        while (last > 0 && room >= all.get(last - 1).height()) room -= all.get(--last).height();
-        scroll = Math.max(0, Math.min(scroll, Math.min(last, all.size() - 1)));
         if (all.isEmpty()) {
             g.drawString(font, Component.translatable(found == null ? "chainlink.copies.loading" : "chainlink.sync.none"),
                     x + 6, y + 8, Ore.MUTED, false);
         }
-        int ry = y + 2;
-        for (int i = scroll; i < all.size() && (i == scroll || ry + all.get(i).height() <= y + h - 2); i++) {
-            Line line = all.get(i);
-            if (line.world() != null) row(g, mx, my, line.world(), x, ry, w);
-            else heading(g, mx, my, line, x, ry, w);
+        int top = y + 2, view = h - 4, content = 0;
+        for (Line line : all) content += line.height();
+        int barX = x + w - 4;
+        if (content > view) w -= Scroller.ROOM;
+
+        // Lines slide under the edges of the box.
+        int ry = top - list.begin(g, hits, x, top, w, view, content);
+        int over = list.mouseY(mx, my);
+        for (Line line : all) {
+            if (ry + line.height() > top && ry < top + view) {
+                if (line.world() != null) row(g, mx, over, line.world(), x, ry, w);
+                else heading(g, mx, over, line, x, ry, w);
+            }
             ry += line.height();
         }
+        list.end(g, hits, barX, mx, my);
     }
 
     /** The world being played, then worlds under their Drive folders, then any outside them, then those that are only on this computer. */
@@ -380,6 +384,7 @@ public final class SyncScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
+            if (GoogleAccount.signedIn() && list.click(mx, my)) return true;
             for (Hit hit : List.copyOf(hits)) {
                 if (!Ore.inside(mx, my, hit.x(), hit.y(), hit.w(), hit.h())) continue;
                 minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
@@ -392,7 +397,7 @@ public final class SyncScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        scroll = Math.max(0, scroll - (int) Math.signum(dy));
+        list.wheel(dy);
         return true;
     }
 
