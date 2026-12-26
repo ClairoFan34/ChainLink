@@ -15,23 +15,29 @@ import net.minecraft.network.chat.Component;
 public final class UpdatingCopiesScreen extends Screen {
     private static final int DONE_TICKS = 20;
     private final Screen parent;
+    private final boolean closing;
     private final Runnable leave;
     private int doneFor;
     private boolean left;
 
-    private UpdatingCopiesScreen(Screen parent, Runnable leave) {
+    private UpdatingCopiesScreen(Screen parent, boolean closing, Runnable leave) {
         super(Component.translatable("chainlink.leaving.title"));
         this.parent = parent;
+        this.closing = closing;
         this.leave = leave;
     }
 
-    /** Runs {@code leave}, after updating friends' copies when there are any to update. Client thread. */
-    public static void beforeLeaving(Screen parent, Runnable leave) {
+    /**
+     * Runs {@code leave}, after updating friends' copies when there are any to update. Client thread.
+     *
+     * @param closing the world closes, rather than going on without friends
+     */
+    public static void beforeLeaving(Screen parent, boolean closing, Runnable leave) {
         if (!SharedWorld.startLeaving()) {
             leave.run();
             return;
         }
-        Minecraft.getInstance().setScreen(new UpdatingCopiesScreen(parent, leave));
+        Minecraft.getInstance().setScreen(new UpdatingCopiesScreen(parent, closing, leave));
     }
 
     @Override
@@ -53,7 +59,7 @@ public final class UpdatingCopiesScreen extends Screen {
     private void leave() {
         if (left) return;
         left = true;
-        SharedWorld.stopLeaving();
+        SharedWorld.stopLeaving(!closing);
         leave.run();
     }
 
@@ -93,7 +99,7 @@ public final class UpdatingCopiesScreen extends Screen {
     /** Back to playing. What was already sent is kept. */
     @Override
     public void onClose() {
-        SharedWorld.stopLeaving();
+        SharedWorld.stopLeaving(true);
         minecraft.setScreen(parent);
     }
 }

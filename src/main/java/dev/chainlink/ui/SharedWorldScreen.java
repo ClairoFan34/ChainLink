@@ -1,10 +1,13 @@
 package dev.chainlink.ui;
 
+import dev.chainlink.core.settings.Settings;
 import dev.chainlink.host.HostSafety;
+import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.CopyMessages.Progress;
 import dev.chainlink.shared.SharedWorld;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -56,9 +59,31 @@ public final class SharedWorldScreen extends Screen {
                 cy += 10;
             }
             cy += 4;
+            cy = duringPlay(g, mx, my, ix, cy, iw) + 6;
             friends(g, mx, my, ix, cy, iw, y + h - footer - cy);
         }
         button(g, mx, my, ix + iw - 80, y + h - footer + 6, 80, Component.translatable("gui.done"), this::onClose);
+    }
+
+    /** Updating friends' copies every few minutes. Returns where it ends. */
+    private int duringPlay(GuiGraphics g, int mx, int my, int x, int y, int w) {
+        int minutes = ChainLinkSettings.get().copyMinutes();
+        Component value = minutes == 0 ? Component.translatable("options.off")
+                : Component.translatable("chainlink.shared.during.every", minutes);
+        int bw = Math.max(60, font.width(value) + 14), textW = w - bw - 8, ty = y;
+        for (var line : font.split(Component.translatable("chainlink.shared.during"), textW)) {
+            g.drawString(font, line, x, ty, Ore.WHITE, false);
+            ty += 10;
+        }
+        for (var line : font.split(Component.translatable("chainlink.shared.during.about"), textW)) {
+            g.drawString(font, line, x, ty, Ore.MUTED, false);
+            ty += 10;
+        }
+        button(g, mx, my, x + w - bw, y, bw, value, () -> {
+            List<Integer> all = Settings.COPY_MINUTES;
+            ChainLinkSettings.set(ChainLinkSettings.get().withCopyMinutes(all.get((all.indexOf(minutes) + 1) % all.size())));
+        });
+        return Math.max(ty, y + 18);
     }
 
     private void friends(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
@@ -84,11 +109,26 @@ public final class SharedWorldScreen extends Screen {
             }
             Ore.avatar(g, font, x + 4, ry + 2, 18, a.name(), a.id(), !member);
             int stateW = font.width(state);
-            g.drawString(font, Ore.fit(font, a.name(), w - Ore.CHECK - stateW - 56), x + 28, ry + 7, Ore.WHITE, false);
+            int nameW = w - Ore.CHECK - stateW - 56;
             g.drawString(font, state, x + w - Ore.CHECK - 16 - stateW, ry + 7, Ore.MUTED, false);
             Ore.checkbox(g, font, x + w - Ore.CHECK - 8, ry + 5, member);
+            if (SharedWorld.canHandOver(a.id())) {
+                Component label = Component.translatable("chainlink.handover.button");
+                int bw = font.width(label) + 12;
+                button(g, mx, my, x + w - Ore.CHECK - 24 - stateW - bw, ry + 2, bw, label, () -> confirmHandOver(a));
+                nameW -= bw + 8;
+            }
             hits.add(new Hit(x, ry, w, ROW, () -> SharedWorld.setMember(a.id(), a.name(), !member)));
+            g.drawString(font, Ore.fit(font, a.name(), nameW), x + 28, ry + 7, Ore.WHITE, false);
         }
+    }
+
+    private void confirmHandOver(HostSafety.Allowed friend) {
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            if (yes) SharedWorld.startHandOver(friend.id(), friend.name());
+            minecraft.setScreen(yes ? new HandOverScreen(this, friend.name()) : this);
+        }, Component.translatable("chainlink.handover.confirm.title", friend.name()),
+                Component.translatable("chainlink.handover.confirm.body", friend.name())));
     }
 
     private void button(GuiGraphics g, int mx, int my, int x, int y, int w, Component label, Runnable action) {

@@ -30,6 +30,30 @@ class WorldVersionTest {
     }
 
     @Test
+    void aChoiceBetweenTwoCopiesIsNewerThanBoth() {
+        WorldVersion start = WorldVersion.first();
+        WorldVersion sam = start.next(), alex = start.next().next();
+        WorldVersion chosen = sam.after(alex);
+        assertEquals(Relation.NEWER, chosen.relationTo(sam));
+        assertEquals(Relation.NEWER, chosen.relationTo(alex));
+        assertEquals(Relation.NEWER, chosen.next().relationTo(start));
+        assertThrows(IllegalArgumentException.class, () -> sam.after(WorldVersion.first()));
+    }
+
+    @Test
+    void aChoiceBetweenTwoLongHistoriesStillFits() {
+        WorldVersion a = WorldVersion.first(), b = a.next();
+        a = a.next();
+        for (int i = 0; i < WorldVersion.MAX_HISTORY; i++) {
+            a = a.next();
+            b = b.next();
+        }
+        WorldVersion chosen = a.after(b);
+        assertEquals(Relation.NEWER, chosen.relationTo(a));
+        assertEquals(Relation.NEWER, chosen.relationTo(b));
+    }
+
+    @Test
     void otherWorldsNeverMatch() {
         assertEquals(Relation.OTHER_WORLD, WorldVersion.first().relationTo(WorldVersion.first()));
     }

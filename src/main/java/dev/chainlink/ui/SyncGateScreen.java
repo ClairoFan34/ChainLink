@@ -5,33 +5,24 @@ import dev.chainlink.core.drive.SyncRecord.Elsewhere;
 import dev.chainlink.core.drive.SyncRecord.Step;
 import dev.chainlink.sync.GoogleAccount;
 import dev.chainlink.sync.WorldSync;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Between pressing Play on a synced world and opening it: gets the newest version from Google Drive, and asks when
  * something isn't right. The player can always play what's on this computer.
  */
-public final class SyncGateScreen extends Screen {
+public final class SyncGateScreen extends AskScreen {
     private static boolean passing;
-
-    private record Choice(Component label, Runnable action) {}
 
     private final Path world;
     private final Runnable cancel, play;
-    private Component text = Component.empty();
-    private List<Choice> choices = List.of();
     private WorldSync.Job job;
     private Runnable afterJob;
-    private boolean closed, dots;
+    private boolean closed;
 
     private SyncGateScreen(Path world, Runnable cancel, Runnable play) {
         super(Component.translatable("chainlink.sync.title"));
@@ -129,18 +120,9 @@ public final class SyncGateScreen extends Screen {
         return Component.translatable("chainlink.sync." + key);
     }
 
-    /** Something is going on. */
     private void show(String key, Choice... choices) {
-        ask(Component.translatable(key), choices);
-        dots = true;
-    }
-
-    private void ask(Component text, Choice... choices) {
-        this.text = text;
-        this.choices = List.of(choices);
         job = null;
-        dots = false;
-        rebuildWidgets();
+        show(Component.translatable(key), choices);
     }
 
     private void follow(WorldSync.Job job, Runnable then) {
@@ -149,14 +131,8 @@ public final class SyncGateScreen extends Screen {
     }
 
     @Override
-    protected void init() {
-        List<Choice> all = new ArrayList<>(choices);
-        all.add(new Choice(Component.translatable("gui.cancel"), this::onClose));
-        int w = Math.min(150, (width - 20) / all.size() - 4), x = (width - all.size() * (w + 4) + 4) / 2;
-        for (Choice c : all) {
-            addRenderableWidget(Button.builder(c.label(), b -> c.action().run()).bounds(x, height / 2 + 40, w, 20).build());
-            x += w + 4;
-        }
+    protected int percent() {
+        return job == null ? -1 : job.percent();
     }
 
     @Override
@@ -164,20 +140,6 @@ public final class SyncGateScreen extends Screen {
         if (job == null || !job.finished()) return;
         job = null;
         afterJob.run();
-    }
-
-    @Override
-    public void render(GuiGraphics g, int mx, int my, float partialTick) {
-        super.render(g, mx, my, partialTick);
-        int w = Math.min(340, width - 20), x = (width - w) / 2, y = height / 2 - 60;
-        g.drawCenteredString(font, title.copy().withStyle(ChatFormatting.BOLD), width / 2, y, Ore.WHITE);
-        y += 18;
-        for (var line : font.split(text, w)) {
-            g.drawString(font, line, x, y, Ore.WHITE, false);
-            y += 10;
-        }
-        if (job != null) SyncUploadScreen.bar(g, x, y + 8, w, job.percent());
-        else if (dots) SyncUploadScreen.bar(g, x, y + 8, w, (int) (System.currentTimeMillis() / 30 % 100));
     }
 
     @Override

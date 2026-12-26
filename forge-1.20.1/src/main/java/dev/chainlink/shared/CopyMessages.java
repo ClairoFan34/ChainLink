@@ -10,6 +10,7 @@ import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -22,6 +23,8 @@ public final class CopyMessages {
     private static final int CHECKSUM = 64, NAME = 64, VERSION = 20_000;
     private static final String PROTOCOL = "1";
     private static SimpleChannel channel;
+    /** For {@link InWorld} and what comes after it. Apart, because alpha 11 only has the messages in {@link #channel}. */
+    private static SimpleChannel hosting;
 
     private CopyMessages() {}
 
@@ -72,23 +75,81 @@ public final class CopyMessages {
         }
     }
 
+    /**
+     * Host to everyone: this is a shared world.
+     *
+     * @param mayHost this player may keep a copy and host it. False as well once the world isn't shared any more
+     */
+    public record InWorld(UUID world, String name, String host, boolean mayHost) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(world).writeUtf(name, NAME).writeUtf(host, NAME).writeBoolean(mayHost);
+        }
+
+        static InWorld read(FriendlyByteBuf b) {
+            return new InWorld(b.readUUID(), b.readUtf(NAME), b.readUtf(NAME), b.readBoolean());
+        }
+    }
+
+    /** Host to member: do you want to host now? */
+    public record HostAsk(UUID world) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(world);
+        }
+
+        static HostAsk read(FriendlyByteBuf b) {
+            return new HostAsk(b.readUUID());
+        }
+    }
+
+    /** Member to host: the answer. */
+    public record HostAnswer(boolean yes) {
+        void write(FriendlyByteBuf b) {
+            b.writeBoolean(yes);
+        }
+
+        static HostAnswer read(FriendlyByteBuf b) {
+            return new HostAnswer(b.readBoolean());
+        }
+    }
+
+    /**
+     * Host to everyone: the world is moving to another member's computer.
+     *
+     * @param to  the new host's name
+     * @param you this player is the new host, and has the newest copy
+     */
+    public record Moving(UUID world, String to, boolean you) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(world).writeUtf(to, NAME).writeBoolean(you);
+        }
+
+        static Moving read(FriendlyByteBuf b) {
+            return new Moving(b.readUUID(), b.readUtf(NAME), b.readBoolean());
+        }
+    }
+
     public static void register() {
         // Accepting "missing" on both sides is what makes it optional.
         var accepts = NetworkRegistry.acceptMissingOr(PROTOCOL);
         channel = NetworkRegistry.newSimpleChannel(new ResourceLocation(ChainLinkMod.MOD_ID, "copies"), () -> PROTOCOL, accepts, accepts);
-        toClient(0, Offer.class, Offer::write, Offer::read, WorldCopies::onOffer);
-        toClient(1, Piece.class, Piece::write, Piece::read, WorldCopies::onPiece);
-        toServer(2, Ask.class, Ask::write, Ask::read, SharedWorld::onAsk);
-        toServer(3, Progress.class, Progress::write, Progress::read, SharedWorld::onProgress);
+        hosting = NetworkRegistry.newSimpleChannel(new ResourceLocation(ChainLinkMod.MOD_ID, "hosting"), () -> PROTOCOL, accepts, accepts);
+        toClient(channel, 0, Offer.class, Offer::write, Offer::read, WorldCopies::onOffer);
+        toClient(channel, 1, Piece.class, Piece::write, Piece::read, WorldCopies::onPiece);
+        toServer(channel, 2, Ask.class, Ask::write, Ask::read, SharedWorld::onAsk);
+        toServer(channel, 3, Progress.class, Progress::write, Progress::read, SharedWorld::onProgress);
+        toClient(hosting, 0, InWorld.class, InWorld::write, InWorld::read, HostSwitch::onInWorld);
+        toClient(hosting, 1, HostAsk.class, HostAsk::write, HostAsk::read, HostSwitch::onHostAsk);
+        toClient(hosting, 2, Moving.class, Moving::write, Moving::read, HostSwitch::onMoving);
+        toServer(hosting, 3, HostAnswer.class, HostAnswer::write, HostAnswer::read, SharedWorld::onHostAnswer);
     }
 
-    private static <T> void toClient(int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
+    private static <T> void toClient(SimpleChannel channel, int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
                                      Consumer<T> handle) {
         channel.messageBuilder(type, id, NetworkDirection.PLAY_TO_CLIENT).encoder(write).decoder(read)
                 .consumerMainThread((m, ctx) -> handle.accept(m)).add();
     }
 
-    private static <T> void toServer(int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
+    private static <T> void toServer(SimpleChannel channel, int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
                                      BiConsumer<ServerPlayer, T> handle) {
         channel.messageBuilder(type, id, NetworkDirection.PLAY_TO_SERVER).encoder(write).decoder(read)
                 .consumerMainThread((m, ctx) -> {
@@ -97,18 +158,29 @@ public final class CopyMessages {
                 }).add();
     }
 
+    /** The channel a message goes through. */
+    private static SimpleChannel of(Object message) {
+        boolean about = message instanceof InWorld || message instanceof HostAsk || message instanceof Moving || message instanceof HostAnswer;
+        return about ? hosting : channel;
+    }
+
+    /** Whether this player's Chain Link knows about changing hosts. */
+    static boolean canMove(ServerPlayer player) {
+        return hosting.isRemotePresent(player.connection.connection);
+    }
+
     /** Whether this player's game has Chain Link. */
     static boolean reaches(ServerPlayer player) {
         return channel.isRemotePresent(player.connection.connection);
     }
 
     static void toPlayer(ServerPlayer player, Object message) {
-        channel.sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
+        of(message).sendTo(message, player.connection.connection, NetworkDirection.PLAY_TO_CLIENT);
     }
 
     /** To the host of the world this player is in, if they have Chain Link. */
     static void toHost(Object message) {
         var connection = Minecraft.getInstance().getConnection();
-        if (connection != null && channel.isRemotePresent(connection.getConnection())) channel.sendToServer(message);
+        if (connection != null && of(message).isRemotePresent(connection.getConnection())) of(message).sendToServer(message);
     }
 }

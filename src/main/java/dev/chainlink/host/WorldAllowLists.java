@@ -118,14 +118,32 @@ public final class WorldAllowLists {
         }
     }
 
+    /**
+     * Before a shared world is opened that someone else hosted last: lets in everyone who could join there. Friends'
+     * Discord ids don't travel, so the ones this computer already has for the world are kept.
+     */
+    public static synchronized void prepare(Path world, List<Player> players) throws IOException {
+        Path f = file(world);
+        java.util.Map<UUID, Long> discord = new java.util.HashMap<>();
+        read(f).orElse(List.of()).forEach(p -> discord.put(p.id(), p.discordId()));
+        write(f, players.stream().map(p -> new Player(p.id(), p.name(), discord.getOrDefault(p.id(), 0L))).toList());
+    }
+
     // ---- file ----
 
     private static Path file(MinecraftServer server) {
-        return server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().resolve("chainlink").resolve("allowed.json");
+        return file(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize());
+    }
+
+    private static Path file(Path world) {
+        return world.resolve("chainlink").resolve("allowed.json");
     }
 
     private static Optional<List<Player>> read(MinecraftServer server) throws IOException {
-        Path f = file(server);
+        return read(file(server));
+    }
+
+    private static Optional<List<Player>> read(Path f) throws IOException {
         if (!Files.isRegularFile(f)) return Optional.empty();
         JsonElement root;
         try {
@@ -152,6 +170,10 @@ public final class WorldAllowLists {
     }
 
     private static void write(MinecraftServer server, List<Player> players) throws IOException {
+        write(file(server), players);
+    }
+
+    private static void write(Path f, List<Player> players) throws IOException {
         JsonArray arr = new JsonArray();
         for (Player p : players) {
             JsonObject o = new JsonObject();
@@ -164,7 +186,6 @@ public final class WorldAllowLists {
         root.addProperty("version", VERSION);
         root.add("players", arr);
 
-        Path f = file(server);
         Files.createDirectories(f.getParent());
         Path tmp = f.resolveSibling("allowed.json.tmp");
         Files.writeString(tmp, root.toString(), StandardCharsets.UTF_8);

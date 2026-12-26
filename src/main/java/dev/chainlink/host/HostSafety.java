@@ -11,6 +11,7 @@ import net.minecraft.server.players.GameProfileCache;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.server.players.UserWhiteList;
 import net.minecraft.server.players.UserWhiteListEntry;
+import net.minecraft.world.level.GameType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -54,6 +55,13 @@ public final class HostSafety {
             // If this fails the safety check below reports WHITELIST_OFF and blocks sharing.
             LOG.error("Could not turn the whitelist on before Open to LAN", t);
         }
+    }
+
+    /** Opens the world, which makes e4mc start its tunnel. Returns false if it couldn't. Client thread. */
+    public static boolean publish(IntegratedServer server, GameType mode, boolean commands, int port) {
+        if (!server.publishServer(mode, commands, port)) return false;
+        Minecraft.getInstance().gui.getChat().addMessage(Component.translatable("commands.publish.started", port));
+        return true;
     }
 
     public static SafetyCheck.State state(IntegratedServer server) {

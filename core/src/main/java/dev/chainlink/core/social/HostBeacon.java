@@ -65,6 +65,14 @@ public record HostBeacon(String session, Set<String> tags) {
         return player != null && tags.contains(tag(session, player));
     }
 
+    /**
+     * Whether the open world is this shared world. Its id is among the tags like a player's, so hosts don't need another
+     * place for it, and only someone who knows the id can tell.
+     */
+    public boolean isWorld(UUID world) {
+        return allows(world);
+    }
+
     /** A friend pressed Join. */
     public record Ask(String guestKey, String hostMark) {
         public static String encode(String guestKey, String session) {

@@ -1,10 +1,17 @@
 package dev.chainlink.shared;
 
+import dev.chainlink.core.world.SharedInfo;
 import dev.chainlink.core.world.WorldFiles;
 import dev.chainlink.core.world.WorldStore;
 import dev.chainlink.core.world.WorldVersion;
+import dev.chainlink.host.WorldAllowLists;
+import dev.chainlink.mods.LocalMods;
 import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.CopyMessages.Ask;
+import dev.chainlink.shared.CopyMessages.HostAnswer;
+import dev.chainlink.shared.CopyMessages.HostAsk;
+import dev.chainlink.shared.CopyMessages.InWorld;
+import dev.chainlink.shared.CopyMessages.Moving;
 import dev.chainlink.shared.CopyMessages.Offer;
 import dev.chainlink.shared.CopyMessages.Piece;
 import dev.chainlink.shared.CopyMessages.Progress;
@@ -21,6 +28,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -29,6 +38,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -72,6 +82,10 @@ public final class SharedWorld {
     private volatile boolean stopping;
     private boolean copying;
     private long nextCopyAt;
+    /** When the last copy was finished or given up on. The first one counts from when the world was opened. */
+    private long lastCopyAt = System.currentTimeMillis();
+    /** Written into every copy, see {@link SharedInfo#session}. */
+    private final UUID session = UUID.randomUUID();
     /** Members playing now who can get a copy, with their names. */
     private volatile Map<UUID, String> reachable = Map.of();
     private boolean leaving, leavingCopied, leavingFailed;
@@ -86,6 +100,12 @@ public final class SharedWorld {
     private Set<String> sendable = Set.of(), sendableBefore = Set.of();
     private long allowance;
     private int ticks;
+    /** The newest copy is of the version being played now, so playing on has to make a new version. */
+    private boolean copiedThisVersion;
+    /** The host is on the way out, so nothing more is played here. */
+    private boolean closing;
+    private Run run;
+    private volatile HandOver handOver;
 
     private SharedWorld(MinecraftServer server, SharedWorldFile shared) {
         this.server = server;
@@ -150,14 +170,36 @@ public final class SharedWorld {
         return true;
     }
 
-    /** The host left or went on playing. Copies that are on their way continue while the world is open. */
-    public static void stopLeaving() {
+    /**
+     * Copies that are on their way continue while the world is open.
+     *
+     * @param playOn the host goes on playing in this world, and isn't about to close it
+     */
+    public static void stopLeaving(boolean playOn) {
         SharedWorld s = current;
         if (s == null) return;
         s.server.execute(() -> {
             s.leaving = false;
             s.leavingState = null;
+            s.closing = !playOn;
+            if (!s.copying) s.playOn();
         });
+    }
+
+    /**
+     * Friends may have a copy of this version now and could host it. What's played from here on is a new version, so
+     * that the two can be told apart.
+     */
+    private void playOn() {
+        if (!copiedThisVersion || stopping || closing || leaving || run != null) return;
+        SharedWorldFile next = new SharedWorldFile(shared.version().next(), shared.members());
+        try {
+            next.write(folder);
+            shared = next;
+            copiedThisVersion = false;
+        } catch (IOException e) {
+            LOG.error("Couldn't note the new version of this world", e);
+        }
     }
 
     /** Null when the host isn't leaving. */
@@ -176,6 +218,7 @@ public final class SharedWorld {
                 SharedWorldFile file = SharedWorldFile.turnOn(folder(server));
                 current = new SharedWorld(server, file);
                 WorldCopies.setName(file.version().world(), server.getWorldData().getLevelName());
+                current.tellEveryone(true);
                 LOG.info("This world is now shared");
             } catch (IOException e) {
                 LOG.error("Couldn't make this world shared", e);
@@ -190,7 +233,9 @@ public final class SharedWorld {
         s.server.execute(() -> {
             if (current != s) return;
             try {
+                s.failHandOver(Problem.STOPPED);
                 s.shared.turnOff(s.folder);
+                s.tellEveryone(false);
                 s.stopping = true;
                 s.worker.shutdown();
                 current = null;
@@ -217,6 +262,7 @@ public final class SharedWorld {
                 return;
             }
             ServerPlayer player = s.server.getPlayerList().getPlayer(id);
+            if (player != null) s.tell(player, true);
             if (!member) {
                 s.asks.remove(id);
                 s.progress.remove(id);
@@ -248,7 +294,9 @@ public final class SharedWorld {
 
     public static void onPlayerJoined(ServerPlayer player) {
         SharedWorld s = current;
-        if (s != null && s.server == player.server) s.offerTo(player);
+        if (s == null || s.server != player.server) return;
+        s.tell(player, true);
+        s.offerTo(player);
     }
 
     public static void onPlayerLeft(ServerPlayer player) {
@@ -258,6 +306,7 @@ public final class SharedWorld {
         s.progress.remove(player.getUUID());
         s.askedLatest.remove(player.getUUID());
         s.updateReachable(player);
+        if (s.run != null && s.run.to.equals(player.getUUID())) s.failHandOver(Problem.LEFT);
     }
 
     public static void onServerTick(MinecraftServer server) {
@@ -278,7 +327,9 @@ public final class SharedWorld {
         s.worker.shutdown();
         try {
             if (!s.worker.awaitTermination(30, TimeUnit.SECONDS)) LOG.warn("The last copy is still being written");
-            s.store.capture(s.folder, s.shared.version(), () -> false);
+            s.writeInfo();
+            WorldStore.Copy copy = s.store.capture(s.folder, s.shared.version(), () -> false);
+            WorldCopies.agree(s.shared.version().world(), copy.bytes()); // so it stays up to date when a friend hosts
             s.store.prune(ChainLinkSettings.get().worldBackups(), Set.of());
             LOG.info("Copied the shared world after closing it");
         } catch (Throwable t) {
@@ -290,10 +341,24 @@ public final class SharedWorld {
         send();
         ticks++;
         if (leaving && ticks % 5 == 0) leavingState = leavingNow();
+        if (run != null && ticks % 5 == 0) handOverTick();
         if (ticks % 20 != 0) return;
         updateReachable(null);
-        if (latest != null || stopping || copying || reachable.isEmpty() || System.currentTimeMillis() < nextCopyAt) return;
-        findLatest();
+        if (stopping || copying || reachable.isEmpty() || System.currentTimeMillis() < nextCopyAt) return;
+        if (latest == null) findLatest();
+        else if (timeToCopy()) startCopy();
+    }
+
+    /**
+     * Whether friends' copies are due for an update during play, if the host turned that on. Waits until everyone has
+     * the one before, so a slow connection still gets a complete copy.
+     */
+    private boolean timeToCopy() {
+        int minutes = ChainLinkSettings.get().copyMinutes();
+        if (minutes == 0 || leaving || closing || run != null) return false;
+        if (System.currentTimeMillis() - lastCopyAt < TimeUnit.MINUTES.toMillis(minutes)) return false;
+        List<UUID> friends = reachable.keySet().stream().filter(this::wantsCopy).toList();
+        return !friends.isEmpty() && friends.stream().allMatch(id -> hasLatest(id) || stuck(id));
     }
 
     private void updateReachable(ServerPlayer gone) {
@@ -313,20 +378,29 @@ public final class SharedWorld {
     private Leaving leavingNow() {
         if (leavingFailed) return new Leaving(false, true, false, List.of());
         if (!leavingCopied) return new Leaving(true, false, reachable.isEmpty(), List.of());
-        long now = System.currentTimeMillis();
         List<Friend> friends = new ArrayList<>();
         boolean done = true;
         for (var e : reachable.entrySet()) {
             UUID id = e.getKey();
             if (!wantsCopy(id)) continue;
             Progress p = progress.get(id);
-            boolean has = p != null && p.state() == CopyMessages.State.DONE
-                    && (askedLatest.contains(id) || now - offeredAt > LATE_MS);
-            if (!has && now - Math.max(offeredAt, movedAt.getOrDefault(id, 0L)) > STUCK_MS) continue;
+            boolean has = hasLatest(id);
+            if (!has && stuck(id)) continue;
             friends.add(new Friend(e.getValue(), p == null ? 0 : Math.min(99, p.percent()), has));
             done &= has;
         }
         return new Leaving(false, false, done, friends);
+    }
+
+    /** Whether this member has the newest copy, and didn't just say so about the one before. */
+    private boolean hasLatest(UUID id) {
+        Progress p = progress.get(id);
+        return p != null && p.state() == CopyMessages.State.DONE
+                && (askedLatest.contains(id) || System.currentTimeMillis() - offeredAt > LATE_MS);
+    }
+
+    private boolean stuck(UUID id) {
+        return System.currentTimeMillis() - Math.max(offeredAt, movedAt.getOrDefault(id, 0L)) > STUCK_MS;
     }
 
     private boolean canCopy(ServerPlayer p) {
@@ -383,8 +457,10 @@ public final class SharedWorld {
     private void startCopy() {
         copying = true;
         boolean forLeaving = leaving;
+        Run forRun = run;
         List<ServerLevel> paused = new ArrayList<>();
         try {
+            writeInfo();
             server.saveEverything(true, true, true);
             for (ServerLevel level : server.getAllLevels()) {
                 if (level.noSave) continue; // the host turned saving off; leave it that way
@@ -397,6 +473,7 @@ public final class SharedWorld {
             copying = false;
             nextCopyAt = System.currentTimeMillis() + RETRY_MS;
             leavingFailed = forLeaving;
+            if (forRun != null) failHandOver(Problem.COPY);
             return;
         }
         WorldVersion version = shared.version();
@@ -416,34 +493,40 @@ public final class SharedWorld {
             server.execute(() -> {
                 if (!stopping || current != this) paused.forEach(l -> l.noSave = false);
                 copying = false;
+                lastCopyAt = System.currentTimeMillis();
                 if (done == null) nextCopyAt = System.currentTimeMillis() + RETRY_MS;
+                else if (forRun != null && run == forRun) copiedFor(forRun, done, files);
                 else copied(done, files);
+                copiedThisVersion |= done != null;
+                if (done == null && forRun != null && run == forRun) failHandOver(Problem.COPY);
                 if (forLeaving) {
                     leavingCopied = done != null;
                     leavingFailed = done == null;
                 } else if (leaving && !stopping) {
                     startCopy(); // the host started leaving while this one was being made
                 }
+                playOn();
             });
         });
     }
 
-    private void copied(WorldStore.Copy copy, Set<String> files) {
+    /** Returns false when it's the same as the copy before it, so there's nothing new to offer. */
+    private boolean copied(WorldStore.Copy copy, Set<String> files) {
         offeredAt = System.currentTimeMillis();
-        if (latest != null && latest.id().equals(copy.id())) return;
+        if (latest != null && latest.id().equals(copy.id())) return false;
         askedLatest.clear();
         latest = copy;
         sendableBefore = sendable;
         sendable = files;
         LOG.info("Newest copy of the shared world: {} files, {} MB", files.size() - 1, copy.bytes() >> 20);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) offerTo(p);
+        return true;
     }
 
     private void offerTo(ServerPlayer p) {
         if (latest == null || stopping || !canCopy(p)) return;
         asks.remove(p.getUUID());
-        String name = server.getWorldData().getLevelName();
-        PacketDistributor.sendToPlayer(p, new Offer(name.substring(0, Math.min(60, name.length())),
+        PacketDistributor.sendToPlayer(p, new Offer(shortName(),
                 latest.version().encode(), latest.id(), latest.listSize(), latest.bytes()));
     }
 
@@ -472,7 +555,7 @@ public final class SharedWorld {
 
     /** Sends queued pieces, one member after the other, within the speed limit. */
     private void send() {
-        int perTick = leaving ? BYTES_PER_TICK_LEAVING : BYTES_PER_TICK;
+        int perTick = leaving || run != null ? BYTES_PER_TICK_LEAVING : BYTES_PER_TICK;
         allowance = Math.min(allowance + perTick, perTick * 4L);
         while (allowance > 0 && !asks.isEmpty()) {
             var next = asks.entrySet().iterator().next();
@@ -491,5 +574,240 @@ public final class SharedWorld {
                 LOG.warn("Couldn't send part of the shared world: {}", e.toString());
             }
         }
+    }
+
+    // ---- what friends know about this world ----
+
+    private void tellEveryone(boolean isShared) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) tell(p, isShared);
+    }
+
+    private void tell(ServerPlayer p, boolean isShared) {
+        if (server.isSingleplayerOwner(p.getGameProfile()) || !p.connection.hasChannel(InWorld.TYPE)) return;
+        boolean mayHost = isShared && shared.members().containsKey(p.getUUID());
+        PacketDistributor.sendToPlayer(p, new InWorld(shared.version().world(), shortName(), hostName(), mayHost));
+    }
+
+    private String shortName() {
+        String name = server.getWorldData().getLevelName();
+        return name.substring(0, Math.min(60, name.length()));
+    }
+
+    private String hostName() {
+        var host = server.getSingleplayerProfile();
+        return host == null ? "?" : host.getName();
+    }
+
+    /** What the next host needs, written into the world so it's part of the copy. */
+    private void writeInfo() {
+        try {
+            var profile = server.getSingleplayerProfile();
+            SharedInfo.Player host = new SharedInfo.Player(profile.getId(), profile.getName());
+            List<SharedInfo.Player> members = new ArrayList<>(List.of(host)), allowed = new ArrayList<>();
+            shared.members().forEach((id, name) -> add(members, id, name));
+            WorldAllowLists.saved(server).forEach(p -> add(allowed, p.id(), p.name()));
+            Files.writeString(folder.resolve(SharedInfo.FILE),
+                    new SharedInfo(host, members, allowed, session, LocalMods.get().forOthers().encode()).encode(), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            LOG.error("Couldn't write down who shares this world; friends can restore it but not host it", e);
+        }
+    }
+
+    private static void add(List<SharedInfo.Player> to, UUID id, String name) {
+        try {
+            to.add(new SharedInfo.Player(id, name));
+        } catch (IllegalArgumentException odd) {
+            LOG.debug("Leaving out a player whose name isn't a Minecraft name");
+        }
+    }
+
+    // ---- handing over ----
+
+    public enum Phase {
+        /** Waiting for the friend's yes. */
+        ASKING,
+        /** They're getting the newest copy while everyone plays on. */
+        COPYING,
+        /** Everyone else has left, and the last changes are on their way. */
+        LAST,
+        /** They have everything, so this computer can let go. */
+        DONE
+    }
+
+    /** Why it didn't work. The host still has the world. */
+    public enum Problem { NO, NO_ANSWER, LEFT, COPY, STUCK, STOPPED }
+
+    /** @param problem null while it's going well */
+    public record HandOver(String name, Phase phase, int percent, Problem problem) {}
+
+    static final long ANSWER_MS = TimeUnit.MINUTES.toMillis(1);
+    /** Time for the others' games to leave by themselves. */
+    private static final long GOODBYE_MS = 4_000;
+    /** An answer that was already on its way when a copy was offered has arrived by then. */
+    private static final long SURE_MS = 1_500;
+
+    /** The hand-over that's going on. Server thread. */
+    private static final class Run {
+        final UUID to;
+        final String name;
+        Phase phase = Phase.ASKING;
+        long since = System.currentTimeMillis();
+        boolean copyStarted, copied;
+
+        Run(UUID to, String name) {
+            this.to = to;
+            this.name = name;
+        }
+
+        void next(Phase phase) {
+            this.phase = phase;
+            since = System.currentTimeMillis();
+            copyStarted = false;
+            copied = false;
+        }
+    }
+
+    /** Null when nothing is being handed over. */
+    public static HandOver handOver() {
+        SharedWorld s = current;
+        return s == null ? null : s.handOver;
+    }
+
+    /** Whether this member is playing with a Chain Link that can take over the world. Client thread, for the screen. */
+    public static boolean canHandOver(UUID id) {
+        SharedWorld s = current;
+        if (s == null || !s.reachable.containsKey(id)) return false;
+        ServerPlayer p = s.server.getPlayerList().getPlayer(id);
+        return p != null && p.connection.hasChannel(HostAsk.TYPE);
+    }
+
+    /** The world is on its way to someone else, so friends shouldn't join it here any more. */
+    public static boolean movingAway() {
+        HandOver h = handOver();
+        return h != null && h.problem() == null && (h.phase() == Phase.LAST || h.phase() == Phase.DONE);
+    }
+
+    /** The open shared world, for friends' games to recognize. */
+    public static Optional<UUID> world() {
+        SharedWorld s = current;
+        return s == null ? Optional.empty() : Optional.of(s.shared.version().world());
+    }
+
+    /** Asks a member to host from now on. {@link #handOver} says how it goes. */
+    public static void startHandOver(UUID id, String name) {
+        SharedWorld s = current;
+        if (s == null) return;
+        s.handOver = new HandOver(name, Phase.ASKING, 0, null);
+        s.server.execute(() -> {
+            s.run = new Run(id, name);
+            ServerPlayer p = s.server.getPlayerList().getPlayer(id);
+            if (p == null) s.failHandOver(Problem.LEFT);
+            else PacketDistributor.sendToPlayer(p, new HostAsk(s.shared.version().world()));
+        });
+    }
+
+    /** The host changed their mind, or has seen that it didn't work. */
+    public static void stopHandOver() {
+        SharedWorld s = current;
+        if (s == null) return;
+        s.server.execute(() -> {
+            if (s.run != null && s.run.phase == Phase.DONE) return;
+            s.failHandOver(Problem.STOPPED);
+            s.handOver = null;
+        });
+    }
+
+    static void onHostAnswer(ServerPlayer player, HostAnswer answer) {
+        SharedWorld s = current;
+        if (s == null || s.server != player.server || s.run == null || s.run.phase != Phase.ASKING
+                || !s.run.to.equals(player.getUUID())) return;
+        if (!answer.yes()) {
+            s.failHandOver(Problem.NO);
+            return;
+        }
+        s.run.next(Phase.COPYING);
+    }
+
+    private void failHandOver(Problem problem) {
+        if (run == null || run.phase == Phase.DONE) return;
+        handOver = new HandOver(run.name, run.phase, 0, problem);
+        run = null;
+        if (!copying) playOn();
+    }
+
+    private void handOverTick() {
+        Run r = run;
+        ServerPlayer to = server.getPlayerList().getPlayer(r.to);
+        long waited = System.currentTimeMillis() - r.since;
+        switch (r.phase) {
+            case ASKING -> {
+                if (waited > ANSWER_MS) failHandOver(Problem.NO_ANSWER);
+            }
+            case COPYING -> {
+                if (sendNewestCopy(r)) {
+                    r.next(Phase.LAST);
+                    sayGoodbye(r);
+                }
+            }
+            case LAST -> {
+                boolean alone = server.getPlayerList().getPlayers().stream().allMatch(p -> staying(r, p));
+                if (!alone && waited < GOODBYE_MS) break;
+                if (!alone) {
+                    for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) if (!staying(r, p)) disconnect(p, r.name);
+                }
+                if (sendNewestCopy(r)) {
+                    PacketDistributor.sendToPlayer(to, new Moving(shared.version().world(), r.name, true));
+                    r.next(Phase.DONE);
+                }
+            }
+            case DONE -> { }
+        }
+        if (run != r) return; // it failed
+        Progress p = progress.get(r.to);
+        handOver = new HandOver(r.name, r.phase, p == null || !r.copied ? 0 : p.percent(), null);
+    }
+
+    /** Makes a copy, then waits until the next host has it. */
+    private boolean sendNewestCopy(Run r) {
+        if (!r.copyStarted) {
+            if (copying) return false;
+            r.copyStarted = true;
+            startCopy();
+            return false;
+        }
+        if (!r.copied) return false;
+        Progress p = progress.get(r.to);
+        boolean aboutThisCopy = askedLatest.contains(r.to) || System.currentTimeMillis() - offeredAt > SURE_MS;
+        if (p != null && p.state() == CopyMessages.State.DONE && aboutThisCopy) return true;
+        if (p != null && p.state() == CopyMessages.State.FAILED) failHandOver(Problem.COPY);
+        else if (stuck(r.to)) failHandOver(Problem.STUCK);
+        return false;
+    }
+
+    /** The next host has to say that they have exactly this copy, even if it's the same as the one before. */
+    private void copiedFor(Run r, WorldStore.Copy copy, Set<String> files) {
+        progress.remove(r.to);
+        ServerPlayer to = server.getPlayerList().getPlayer(r.to);
+        if (!copied(copy, files) && to != null) offerTo(to);
+        r.copied = true;
+    }
+
+    private boolean staying(Run r, ServerPlayer p) {
+        return p.getUUID().equals(r.to) || server.isSingleplayerOwner(p.getGameProfile());
+    }
+
+    /** Friends with Chain Link go and wait for the new host. The others are told whom to ask. */
+    private void sayGoodbye(Run r) {
+        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+            if (staying(r, p)) continue;
+            if (p.connection.hasChannel(Moving.TYPE)) {
+                PacketDistributor.sendToPlayer(p, new Moving(shared.version().world(), r.name, false));
+            } else disconnect(p, r.name);
+        }
+    }
+
+    private static void disconnect(ServerPlayer p, String newHost) {
+        p.connection.disconnect(Component.translatableWithFallback("chainlink.moving.kick",
+                "This world is moving to %s's computer. Ask them for the new link.", newHost));
     }
 }

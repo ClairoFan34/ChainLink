@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.UUID;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -110,6 +111,23 @@ class WorldStoreTest {
     }
 
     @Test
+    void copiesDuringPlayCountAsOneBackup() throws Exception {
+        WorldVersion v = first;
+        for (int session = 1; session <= 3; session++) {
+            var host = new SharedInfo.Player(UUID.randomUUID(), "Sam");
+            Files.writeString(world.resolve(SharedInfo.FILE),
+                    new SharedInfo(host, List.of(host), List.of(), UUID.randomUUID(), "").encode());
+            for (int save = 0; save < 4; save++, v = v.next()) {
+                play(session * 10 + save);
+                capture(v);
+                store.prune(1, Set.of());
+            }
+        }
+        assertEquals(List.of("session 33", "session 23"), List.of(level(store.copies().get(0)), level(store.copies().get(1))));
+        assertEquals(2, store.copies().size());
+    }
+
+    @Test
     void filesBeingSentAreNotRemoved() throws Exception {
         Copy old = capture(first);
         String sent = store.files(old).entries().get(0).sha256();
@@ -198,5 +216,35 @@ class WorldStoreTest {
         store.deleteAll();
         assertFalse(Files.exists(dir.resolve("copies")));
         assertEquals(List.of(), store.copies());
+    }
+
+    @Test
+    void aWorldCanBeKeptAsideWithoutReplacingTheNewestCopy() throws Exception {
+        Copy newest = capture(first.next());
+        play(5);
+        Copy aside = store.captureAside(world, first);
+        assertTrue(aside.separate());
+        assertEquals(newest, store.latest().orElseThrow());
+        store.prune(1, Set.of());
+        assertEquals("session 5", level(aside));
+    }
+
+    @Test
+    void settingTheNewestAsideKeepsIt() throws Exception {
+        Copy before = capture(first);
+        play(1);
+        Copy newest = capture(first.next());
+        store.setAside(newest);
+        assertEquals(before, store.latest().orElseThrow());
+        assertEquals("session 1", level(store.copies().get(0)));
+    }
+
+    @Test
+    void readsOneFileOfACopy() throws Exception {
+        Copy c = capture(first);
+        play(1);
+        assertEquals("session 0", new String(store.read(c, "level.dat", 100).orElseThrow()));
+        assertTrue(store.read(c, "level.dat", 3).isEmpty());
+        assertTrue(store.read(c, "missing", 100).isEmpty());
     }
 }

@@ -136,12 +136,43 @@ public final class WorldStore {
     }
 
     /**
+     * One small file of a copy, without writing the copy out.
+     *
+     * @return empty when the copy doesn't have the file, or it's bigger than {@code max}
+     */
+    public synchronized Optional<byte[]> read(Copy copy, String path, long max) throws IOException {
+        for (WorldFiles.Entry e : files(copy).entries()) {
+            if (e.path().equals(path)) return e.size() > max ? Optional.empty() : Optional.of(readChecked(e.sha256()));
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Copies a world into the store. The world must not be written to meanwhile. Files that look unchanged since the
      * last call on this object aren't read again.
      *
      * @param cancelled checked often; when it turns true the capture stops with an exception and nothing is kept
      */
     public synchronized Copy capture(Path world, WorldVersion version, BooleanSupplier cancelled) throws IOException {
+        Taken t = take(world, cancelled);
+        return finish(version, t.id(), t.listSize(), t.bytes());
+    }
+
+    /** Copies a world into the store as a set-aside backup, leaving the newest copy as it is. */
+    public synchronized Copy captureAside(Path world, WorldVersion version) throws IOException {
+        Taken t = take(world, () -> false);
+        return describe(version, t.id(), t.listSize(), t.bytes(), true);
+    }
+
+    /** Sets a copy aside, so it's kept until the player deletes it and the one before it counts as the newest. */
+    public synchronized void setAside(Copy copy) throws IOException {
+        if (!copy.separate()) move(home.resolve(copy.order() + ".copy"), home.resolve(copy.order() + ".separate"));
+    }
+
+    /** The stored files of a world, not yet described as a copy. */
+    private record Taken(String id, long listSize, long bytes) {}
+
+    private Taken take(Path world, BooleanSupplier cancelled) throws IOException {
         Files.createDirectories(objects);
         List<WorldFiles.Entry> entries = new ArrayList<>();
         Set<String> paths = new HashSet<>();
@@ -184,7 +215,7 @@ public final class WorldStore {
             Files.write(tmp, list);
             moveInto(tmp, id);
         }
-        return finish(version, id, list.length, files.bytes());
+        return new Taken(id, list.length, files.bytes());
     }
 
     private WorldFiles.Entry add(Path file, String path, long expectedSize, BooleanSupplier cancelled) throws IOException {
@@ -223,19 +254,23 @@ public final class WorldStore {
                     if (n.id().equals(id)) return n; // nothing changed
                 }
                 case NEWER -> { }
-                case SPLIT -> move(home.resolve(n.order() + ".copy"), home.resolve(n.order() + ".separate"));
+                case SPLIT -> setAside(n);
                 case OLDER -> throw new IOException("This computer already has a newer version");
                 case OTHER_WORLD -> throw new IOException("Not the same shared world");
             }
         }
+        return describe(version, id, listSize, bytes, false);
+    }
+
+    private Copy describe(WorldVersion version, String id, long listSize, long bytes, boolean separate) throws IOException {
         // Counted, not timed: a computer clock that jumps back must not make the newest copy look oldest.
         int order = 1 + highestOrder();
-        Copy made = new Copy(order, id, listSize, version, Instant.ofEpochMilli(clock.millis()), bytes, false);
+        Copy made = new Copy(order, id, listSize, version, Instant.ofEpochMilli(clock.millis()), bytes, separate);
         String text = String.join("\n", HEADER, id, Long.toString(listSize), version.encode(),
                 Long.toString(made.madeAt().toEpochMilli()), Long.toString(bytes)) + "\n";
         Path tmp = home.resolve(order + ".tmp");
         Files.writeString(tmp, text, StandardCharsets.UTF_8);
-        move(tmp, home.resolve(order + ".copy"));
+        move(tmp, home.resolve(order + (separate ? ".separate" : ".copy")));
         return made;
     }
 
@@ -251,20 +286,32 @@ public final class WorldStore {
     }
 
     /**
-     * Keeps the newest copy, the last copy of each of the {@code backups} versions before it, and everything set
-     * aside. Removes the rest, then the files nothing needs any more.
+     * Keeps the newest copy, the last copy of each of the {@code backups} sessions before it, and everything set
+     * aside. Removes the rest, then the files nothing needs any more. Copies made during play belong to the session
+     * they were made in, so they don't push out the backup from before it.
      *
      * @param inUse checksums still being sent to someone
      */
     public synchronized void prune(int backups, Collection<String> inUse) throws IOException {
         if (backups < 1) throw new IllegalArgumentException("Keep at least one backup");
-        Set<String> versions = new HashSet<>();
+        Set<String> sessions = new HashSet<>();
         for (Copy c : copies()) {
             if (c.separate()) continue;
-            boolean first = versions.add(c.version().id());
-            if (!first || versions.size() > backups + 1) Files.deleteIfExists(home.resolve(c.order() + ".copy"));
+            boolean first = sessions.add(session(c));
+            if (!first || sessions.size() > backups + 1) Files.deleteIfExists(home.resolve(c.order() + ".copy"));
         }
         removeUnused(new HashSet<>(inUse));
+    }
+
+    /** What the host wrote down, or the version when there's nothing to read: a synced world, or an older Chain Link. */
+    private String session(Copy c) {
+        try {
+            Optional<byte[]> info = read(c, SharedInfo.FILE, SharedInfo.MAX_BYTES);
+            if (info.isPresent()) return SharedInfo.decode(new String(info.get(), StandardCharsets.UTF_8)).session().toString();
+        } catch (IOException | IllegalArgumentException damaged) {
+            // counted by itself, so nothing is removed because of it
+        }
+        return c.version().id();
     }
 
     private void removeUnused(Set<String> keep) throws IOException {

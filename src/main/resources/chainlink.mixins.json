@@ -6,6 +6,7 @@
   "client": [
     "ChatComponentMixin",
     "ConnectScreenMixin",
+    "DisconnectedScreenAccessor",
     "NetworkRegistryAccessor",
     "ServerStatusPacketListenerImplMixin",
     "IntegratedServerMixin",
@@ -13,7 +14,8 @@
     "PauseScreenMixin",
     "PlayerTabOverlayMixin",
     "StoredUserEntryAccessor",
-    "WorldOpenFlowsMixin"
+    "WorldOpenFlowsMixin",
+    "WorldSelectionListMixin"
   ],
   "injectors": {
     "defaultRequire": 0
