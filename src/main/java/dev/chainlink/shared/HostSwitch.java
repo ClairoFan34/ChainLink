@@ -124,6 +124,7 @@ public final class HostSwitch {
     public static void onDisconnected() {
         left = here;
         leftAt = System.currentTimeMillis();
+        DriveInvite.onDisconnected();
         here = null;
         question = null;
     }

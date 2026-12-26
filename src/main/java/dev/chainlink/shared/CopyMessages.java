@@ -19,7 +19,7 @@ import java.util.UUID;
  * world. All of it is optional, so players without Chain Link join as before.
  */
 public final class CopyMessages {
-    private static final int CHECKSUM = 64, NAME = 64, VERSION = 20_000;
+    private static final int CHECKSUM = 64, NAME = 64, VERSION = 20_000, FILE = 200, ADDRESS = 254;
 
     private CopyMessages() {}
 
@@ -137,6 +137,48 @@ public final class CopyMessages {
         }
     }
 
+    /**
+     * Host to member: this world is in a friend's Google Drive too.
+     *
+     * @param file   its id there, which is no use to anyone it isn't shared with
+     * @param keeper Minecraft name of the friend whose Drive it is
+     */
+    public record InDrive(UUID world, String file, String keeper) implements CustomPacketPayload {
+        public static final Type<InDrive> TYPE = named("in_drive");
+        static final StreamCodec<RegistryFriendlyByteBuf, InDrive> CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, InDrive::world, ByteBufCodecs.stringUtf8(FILE), InDrive::file,
+                ByteBufCodecs.stringUtf8(NAME), InDrive::keeper, InDrive::new);
+
+        @Override
+        public Type<InDrive> type() {
+            return TYPE;
+        }
+    }
+
+    /** Member to host: share the file with this Google account. Only sent after the player said yes. */
+    public record DriveAsk(UUID world, String address) implements CustomPacketPayload {
+        public static final Type<DriveAsk> TYPE = named("drive_ask");
+        static final StreamCodec<RegistryFriendlyByteBuf, DriveAsk> CODEC = StreamCodec.composite(
+                UUIDUtil.STREAM_CODEC, DriveAsk::world, ByteBufCodecs.stringUtf8(ADDRESS), DriveAsk::address, DriveAsk::new);
+
+        @Override
+        public Type<DriveAsk> type() {
+            return TYPE;
+        }
+    }
+
+    /** Host to member: whether that worked. */
+    public record DriveAnswer(boolean shared) implements CustomPacketPayload {
+        public static final Type<DriveAnswer> TYPE = named("drive_answer");
+        static final StreamCodec<RegistryFriendlyByteBuf, DriveAnswer> CODEC =
+                StreamCodec.composite(ByteBufCodecs.BOOL, DriveAnswer::shared, DriveAnswer::new);
+
+        @Override
+        public Type<DriveAnswer> type() {
+            return TYPE;
+        }
+    }
+
     private static <T extends CustomPacketPayload> CustomPacketPayload.Type<T> named(String name) {
         return new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(ChainLinkMod.MOD_ID, name));
     }
@@ -148,6 +190,9 @@ public final class CopyMessages {
         r.playToClient(InWorld.TYPE, InWorld.CODEC, (m, ctx) -> HostSwitch.onInWorld(m));
         r.playToClient(HostAsk.TYPE, HostAsk.CODEC, (m, ctx) -> HostSwitch.onHostAsk(m));
         r.playToClient(Moving.TYPE, Moving.CODEC, (m, ctx) -> HostSwitch.onMoving(m));
+        r.playToClient(InDrive.TYPE, InDrive.CODEC, (m, ctx) -> DriveInvite.onInDrive(m));
+        r.playToClient(DriveAnswer.TYPE, DriveAnswer.CODEC, (m, ctx) -> DriveInvite.onAnswer(m));
+        r.playToServer(DriveAsk.TYPE, DriveAsk.CODEC, (m, ctx) -> SharedWorld.onDriveAsk((ServerPlayer) ctx.player(), m));
         r.playToServer(HostAnswer.TYPE, HostAnswer.CODEC, (m, ctx) -> SharedWorld.onHostAnswer((ServerPlayer) ctx.player(), m));
         r.playToServer(Ask.TYPE, Ask.CODEC, (m, ctx) -> SharedWorld.onAsk((ServerPlayer) ctx.player(), m));
         r.playToServer(Progress.TYPE, Progress.CODEC, (m, ctx) -> SharedWorld.onProgress((ServerPlayer) ctx.player(), m));

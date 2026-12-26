@@ -1,6 +1,7 @@
 package dev.chainlink;
 
 import dev.chainlink.mixin.DisconnectedScreenAccessor;
+import dev.chainlink.shared.DriveInvite;
 import dev.chainlink.shared.HostSwitch;
 import dev.chainlink.shared.LastPlayed;
 import dev.chainlink.shared.OpenRequests;
@@ -202,6 +203,12 @@ public final class ChainLinkClient {
                 .append(action("chainlink.copies.ask.no", "/chainlink copy_world no")));
     }
 
+    /** The world this player keeps a copy of is in a friend's Google Drive too. */
+    public static void offerDrive(String keeper) {
+        say(Component.translatable("chainlink.cloud.offer", keeper).append(" ")
+                .append(action("chainlink.cloud.offer.yes", "/chainlink drive")));
+    }
+
     public static void say(Component c) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) mc.gui.getChat().addMessage(prefix().append(c));
@@ -293,6 +300,11 @@ public final class ChainLinkClient {
                 .then(Commands.literal("copy_world")
                         .then(Commands.literal("yes").executes(ctx -> answerCopy(true)))
                         .then(Commands.literal("no").executes(ctx -> answerCopy(false))))
+                .then(Commands.literal("drive").executes(ctx -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.tell(DriveInvite::open);
+                    return 1;
+                }))
                 .then(Commands.literal("signout").executes(ctx -> {
                     DiscordSession.get().signOut();
                     ctx.getSource().sendSystemMessage(prefix().append(Component.translatable("chainlink.discord.signed_out")));

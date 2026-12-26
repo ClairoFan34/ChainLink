@@ -65,6 +65,27 @@ public final class GoogleAuth {
 
     /** The page to open in the browser. */
     public URI page(Attempt a) {
+        Map<String, String> q = common(a);
+        // Lets the player choose the account, and makes Google send a lasting sign-in every time.
+        q.put("prompt", "select_account consent");
+        return URI.create(endpoints.authorize() + "?" + form(q));
+    }
+
+    /**
+     * The page where the player lets Chain Link use a file that a friend shared with them. Google shows only that file.
+     *
+     * @param account the Google address the file is shared with
+     */
+    public URI pick(Attempt a, DriveClient.DriveFileId file, String account) {
+        Map<String, String> q = common(a);
+        q.put("prompt", "consent");
+        q.put("login_hint", account);
+        q.put("trigger_onepick", "true");
+        q.put("file_ids", file.id());
+        return URI.create(endpoints.authorize() + "?" + form(q));
+    }
+
+    private Map<String, String> common(Attempt a) {
         Map<String, String> q = new LinkedHashMap<>();
         q.put("client_id", client.id());
         q.put("redirect_uri", a.redirect());
@@ -74,9 +95,7 @@ public final class GoogleAuth {
         q.put("code_challenge", challenge(a.verifier()));
         q.put("code_challenge_method", "S256");
         q.put("access_type", "offline");
-        // Lets the player choose the account, and makes Google send a lasting sign-in every time.
-        q.put("prompt", "select_account consent");
-        return URI.create(endpoints.authorize() + "?" + form(q));
+        return q;
     }
 
     /**
