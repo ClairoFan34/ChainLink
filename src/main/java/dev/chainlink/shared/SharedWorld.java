@@ -8,13 +8,18 @@ import dev.chainlink.host.WorldAllowLists;
 import dev.chainlink.mods.LocalMods;
 import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.CopyMessages.Ask;
+import dev.chainlink.shared.CopyMessages.DriveAnswer;
+import dev.chainlink.shared.CopyMessages.DriveAsk;
 import dev.chainlink.shared.CopyMessages.HostAnswer;
 import dev.chainlink.shared.CopyMessages.HostAsk;
+import dev.chainlink.shared.CopyMessages.InDrive;
 import dev.chainlink.shared.CopyMessages.InWorld;
 import dev.chainlink.shared.CopyMessages.Moving;
 import dev.chainlink.shared.CopyMessages.Offer;
 import dev.chainlink.shared.CopyMessages.Piece;
 import dev.chainlink.shared.CopyMessages.Progress;
+import dev.chainlink.sync.SharedCloud;
+import dev.chainlink.ui.OreToast;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
@@ -44,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * The host's side of a shared world: takes a copy when the host leaves, and sends members the parts they don't have.
@@ -64,6 +70,9 @@ public final class SharedWorld {
     private static final long STUCK_MS = TimeUnit.MINUTES.toMillis(1);
     /** How long an "up to date" may still be about the copy before this one. */
     private static final long LATE_MS = 5_000;
+
+    /** Only to leave out what can't be one. Google checks the rest. */
+    private static final Pattern ADDRESS = Pattern.compile("[^\\s@\\p{Cntrl}]{1,64}@[^\\s@\\p{Cntrl}]{3,189}");
 
     private static volatile SharedWorld current;
 
@@ -95,6 +104,8 @@ public final class SharedWorld {
     /** Members who asked for the newest copy's file list, so what they report is about that copy. */
     private final Set<UUID> askedLatest = new HashSet<>();
     private long offeredAt;
+    /** Members whose Google account is being let in. */
+    private final Set<UUID> sharingWith = new HashSet<>();
     private WorldStore.Copy latest;
     /** Files of the newest copy and the one before it, which someone may still be fetching. */
     private Set<String> sendable = Set.of(), sendableBefore = Set.of();
@@ -266,6 +277,7 @@ public final class SharedWorld {
             if (!member) {
                 s.asks.remove(id);
                 s.progress.remove(id);
+                SharedCloud.remove(s.shared.version().world(), id);
             } else if (player != null) {
                 s.offerTo(player);
             }
@@ -332,6 +344,7 @@ public final class SharedWorld {
             WorldCopies.agree(s.shared.version().world(), copy.bytes()); // so it stays up to date when a friend hosts
             s.store.prune(ChainLinkSettings.get().worldBackups(), Set.of());
             LOG.info("Copied the shared world after closing it");
+            SharedCloud.closed(copy.version().world(), copy.version());
         } catch (Throwable t) {
             LOG.error("Couldn't copy the shared world after closing it: {}", t.toString());
         }
@@ -586,6 +599,43 @@ public final class SharedWorld {
         if (server.isSingleplayerOwner(p.getGameProfile()) || !p.connection.hasChannel(InWorld.TYPE)) return;
         boolean mayHost = isShared && shared.members().containsKey(p.getUUID());
         PacketDistributor.sendToPlayer(p, new InWorld(shared.version().world(), shortName(), hostName(), mayHost));
+        if (mayHost) tellAboutDrive(p);
+    }
+
+    private void tellAboutDrive(ServerPlayer p) {
+        if (!p.connection.hasChannel(InDrive.TYPE)) return;
+        UUID world = shared.version().world();
+        SharedCloud.link(world).ifPresent(l -> PacketDistributor.sendToPlayer(p, new InDrive(world, l.file(), l.keeper())));
+    }
+
+    /** The world has just been put in Google Drive: tells the members who are playing. */
+    public static void nowInDrive() {
+        SharedWorld s = current;
+        if (s == null) return;
+        s.server.execute(() -> {
+            for (ServerPlayer p : s.server.getPlayerList().getPlayers()) {
+                if (s.shared.members().containsKey(p.getUUID()) && !s.server.isSingleplayerOwner(p.getGameProfile())) s.tellAboutDrive(p);
+            }
+        });
+    }
+
+    /** A member wants to use the world in Google Drive too. The host picked them already, so there's no question. */
+    static void onDriveAsk(ServerPlayer player, DriveAsk ask) {
+        SharedWorld s = current;
+        UUID id = player.getUUID();
+        if (s == null || s.server != player.server || !s.shared.members().containsKey(id)) return;
+        UUID world = s.shared.version().world();
+        if (!world.equals(ask.world()) || !ADDRESS.matcher(ask.address()).matches() || !s.sharingWith.add(id)) return;
+        String name = player.getGameProfile().getName();
+        SharedCloud.share(world, id, ask.address(), (ok, problem) -> {
+            if (problem == null) OreToast.info(Component.translatable("chainlink.cloud.title"), Component.translatable("chainlink.cloud.shared", name));
+            else OreToast.info(Component.translatable("chainlink.cloud.title"), problem.text());
+            s.server.execute(() -> {
+                s.sharingWith.remove(id);
+                ServerPlayer p = s.server.getPlayerList().getPlayer(id);
+                if (p != null) PacketDistributor.sendToPlayer(p, new DriveAnswer(problem == null));
+            });
+        });
     }
 
     private String shortName() {

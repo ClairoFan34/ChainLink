@@ -93,13 +93,24 @@ public final class WorldSync {
     public static final class Job {
         public final Path world;
         public final boolean upload;
-        private volatile int percent;
+        private final Work work;
+        volatile int percent;
         private volatile boolean finished, cancelled;
-        private volatile Problem problem;
+        volatile Problem problem;
 
-        private Job(Path world, boolean upload) {
+        private Job(Path world, boolean upload, Work work) {
             this.world = world;
             this.upload = upload;
+            this.work = work;
+        }
+
+        /** Does the same work once more, after a problem. */
+        public Job again() {
+            return run(world, upload, work);
+        }
+
+        boolean cancelled() {
+            return cancelled;
         }
 
         public int percent() {
@@ -124,7 +135,11 @@ public final class WorldSync {
     public enum Problem {
         OFFLINE, SIGNED_OUT, NOT_ALLOWED, FULL, MISSING, NEWER, OTHER,
         /** Played on two computers: the player has to choose when they open it. */
-        CHOOSE;
+        CHOOSE,
+        /** A friend uploaded their version of a shared world first. */
+        FRIEND_FIRST,
+        /** The Drive that a shared world is in belongs to a friend, and it's full. */
+        FRIEND_FULL;
 
         static Problem of(Throwable t) {
             return t instanceof NewerWorld ? NEWER : t instanceof DriveException d ? valueOf(d.kind().name()) : OTHER;
@@ -274,6 +289,7 @@ public final class WorldSync {
         GoogleAccount.load();
         GoogleAccount.readAddress();
         if (!GoogleAccount.signedIn()) return;
+        SharedCloud.uploadWaiting();
         // Worlds whose upload didn't happen last time, because the game was closed or crashed.
         try {
             for (Path world : worldFolders(saves)) {
@@ -316,6 +332,11 @@ public final class WorldSync {
         if (record(world).isPresent()) justClosed = upload(world);
     }
 
+    /** Shows this upload once the world is closed and the menu is back. */
+    static void showWhenClosed(Job upload) {
+        justClosed = upload;
+    }
+
     /** Leaves a note in Drive for the player's other computers. */
     private static void sayOpen() {
         String file = openFile;
@@ -338,12 +359,12 @@ public final class WorldSync {
         return key(world).equals(open);
     }
 
-    private interface Work {
+    interface Work {
         void run(Job job) throws Exception;
     }
 
-    private static Job run(Path world, boolean upload, Work work) {
-        Job job = new Job(key(world), upload);
+    static Job run(Path world, boolean upload, Work work) {
+        Job job = new Job(key(world), upload, work);
         Job before = JOBS.put(job.world, job);
         if (before != null) before.cancel();
         WORKER.execute(() -> {
@@ -476,7 +497,7 @@ public final class WorldSync {
         }
     }
 
-    private static Path temp() throws IOException {
+    static Path temp() throws IOException {
         Path dir = work().resolve("sync-tmp");
         Files.createDirectories(dir);
         return dir.resolve(UUID.randomUUID() + ".zip");
@@ -496,7 +517,7 @@ public final class WorldSync {
         }, then);
     }
 
-    private static <T> void later(Callable<T> work, BiConsumer<T, Problem> then) {
+    static <T> void later(Callable<T> work, BiConsumer<T, Problem> then) {
         CompletableFuture.supplyAsync(() -> {
             try {
                 GoogleAccount.load();

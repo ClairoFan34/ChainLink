@@ -86,6 +86,11 @@ public record WorldVersion(UUID world, int number, String id, List<String> histo
         return Relation.SPLIT;
     }
 
+    /** Whether everything in the version with this id is in this one too: it's the same one, or continues it. */
+    public boolean includes(String other) {
+        return id.equals(other) || history.contains(other);
+    }
+
     /** One line of text, for a file or a message. */
     public String encode() {
         return world + " " + number + " " + id + " " + String.join(",", history);

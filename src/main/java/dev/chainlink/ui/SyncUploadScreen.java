@@ -22,7 +22,7 @@ public final class SyncUploadScreen extends Screen {
     @Override
     protected void init() {
         int y = height / 2 + 30;
-        again = addRenderableWidget(Button.builder(Component.translatable("chainlink.sync.again"), b -> job = WorldSync.upload(job.world))
+        again = addRenderableWidget(Button.builder(Component.translatable("chainlink.sync.again"), b -> job = job.again())
                 .bounds(width / 2 - 154, y, 150, 20).build());
         leave = addRenderableWidget(Button.builder(Component.translatable("chainlink.sync.background"), b -> onClose())
                 .bounds(width / 2 + 4, y, 150, 20).build());
@@ -35,7 +35,7 @@ public final class SyncUploadScreen extends Screen {
             onClose();
             return;
         }
-        again.active = job.problem() != null && job.problem() != WorldSync.Problem.CHOOSE;
+        again.active = job.problem() != null && job.problem() != WorldSync.Problem.CHOOSE && job.problem() != WorldSync.Problem.FRIEND_FIRST;
         leave.setMessage(Component.translatable(job.problem() != null ? "gui.done" : "chainlink.sync.background"));
     }
 
