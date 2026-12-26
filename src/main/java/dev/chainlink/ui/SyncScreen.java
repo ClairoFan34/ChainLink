@@ -1,7 +1,9 @@
 package dev.chainlink.ui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.chainlink.core.drive.DriveClient.DriveFile;
 import dev.chainlink.core.drive.DriveException;
+import dev.chainlink.core.drive.PackName;
 import dev.chainlink.core.drive.SyncRecord;
 import dev.chainlink.core.world.WorldPreview;
 import dev.chainlink.shared.WorldCopies;
@@ -27,7 +29,7 @@ import java.util.Map;
 
 /** Google sign-in, and which of the player's own worlds are kept in their Google Drive for their other computers. */
 public final class SyncScreen extends Screen {
-    private static final int ROW = 46, PICTURE = 40, PAD = 8;
+    private static final int ROW = 56, HEADER = 22, PICTURE = 40, PAD = 8;
     private static final ResourceLocation NO_PICTURE = ResourceLocation.withDefaultNamespace("textures/misc/unknown_server.png");
     private final Screen parent;
     private final List<Hit> hits = new ArrayList<>();
@@ -40,6 +42,13 @@ public final class SyncScreen extends Screen {
     private boolean working;
 
     private record Hit(int x, int y, int w, int h, Runnable action) {}
+
+    /** A line of the list: a world, or else a heading, which has a folder when it stands for one in Drive. */
+    private record Line(WorldSync.World world, Component heading, DriveFile folder) {
+        int height() {
+            return world == null ? HEADER : ROW;
+        }
+    }
 
     public SyncScreen(Screen parent) {
         super(Component.translatable("chainlink.sync.title"));
@@ -142,15 +151,60 @@ public final class SyncScreen extends Screen {
 
     private void worlds(GuiGraphics g, int mx, int my, int x, int y, int w, int h) {
         Ore.box(g, x, y, w, h, Ore.ROW_LINE);
-        List<WorldSync.World> all = found == null ? List.of() : found.worlds();
-        int fit = Math.max(1, (h - 4) / ROW);
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, all.size() - fit)));
+        List<Line> all = lines();
+        // The furthest the list scrolls is where its end comes into view.
+        int last = all.size(), room = h - 4;
+        while (last > 0 && room >= all.get(last - 1).height()) room -= all.get(--last).height();
+        scroll = Math.max(0, Math.min(scroll, Math.min(last, all.size() - 1)));
         if (all.isEmpty()) {
             g.drawString(font, Component.translatable(found == null ? "chainlink.copies.loading" : "chainlink.sync.none"),
                     x + 6, y + 8, Ore.MUTED, false);
         }
         int ry = y + 2;
-        for (int i = scroll; i < Math.min(all.size(), scroll + fit); i++, ry += ROW) row(g, mx, my, all.get(i), x, ry, w);
+        for (int i = scroll; i < all.size() && (i == scroll || ry + all.get(i).height() <= y + h - 2); i++) {
+            Line line = all.get(i);
+            if (line.world() != null) row(g, mx, my, line.world(), x, ry, w);
+            else heading(g, mx, my, line, x, ry, w);
+            ry += line.height();
+        }
+    }
+
+    /** Worlds under their Drive folders, then any outside them, then those that are only on this computer. */
+    private List<Line> lines() {
+        List<Line> out = new ArrayList<>();
+        if (found == null) return out;
+        List<WorldSync.World> rest = new ArrayList<>(found.worlds());
+        for (DriveFile folder : found.folders()) {
+            out.add(new Line(null, Component.literal(folder.name()), folder));
+            for (WorldSync.World world : inside(folder)) {
+                out.add(new Line(world, null, null));
+                rest.remove(world);
+            }
+        }
+        boolean folders = !out.isEmpty();
+        for (boolean drive : new boolean[]{true, false}) {
+            List<WorldSync.World> some = rest.stream().filter(w -> (w.record() != null || w.file() != null) == drive).toList();
+            if (folders && !some.isEmpty()) {
+                out.add(new Line(null, Component.translatable(drive ? "chainlink.sync.no_folder" : "chainlink.sync.state.off"), null));
+            }
+            some.forEach(w -> out.add(new Line(w, null, null)));
+        }
+        return out;
+    }
+
+    private List<WorldSync.World> inside(DriveFile folder) {
+        return found.worlds().stream().filter(w -> w.file() != null && w.file().parent().equals(folder.id())).toList();
+    }
+
+    private void heading(GuiGraphics g, int mx, int my, Line line, int x, int y, int w) {
+        int bx = x + w - 4;
+        if (line.folder() != null) {
+            Component label = Component.translatable("chainlink.sync.manage");
+            int bw = font.width(label) + 14;
+            button(g, mx, my, bx - bw, y + 2, bw, label, Ore.Style.DARK, () -> manageFolder(line.folder()));
+            bx -= bw + 4;
+        }
+        g.drawString(font, Ore.fit(font, line.heading().getString(), bx - x - 10), x + 6, y + 7, Ore.WHITE, false);
     }
 
     private void row(GuiGraphics g, int mx, int my, WorldSync.World world, int x, int y, int w) {
@@ -163,7 +217,6 @@ public final class SyncScreen extends Screen {
                 WorldSync.add(world);
                 reload();
             });
-            bx = right(g, mx, my, bx, y, "delete", Ore.Style.DARK, () -> confirmTrash(world));
         } else if (world.record() == null) {
             state = "off";
             bx = right(g, mx, my, bx, y, "on", Ore.Style.LIGHT, () -> {
@@ -175,6 +228,7 @@ public final class SyncScreen extends Screen {
                     : world.record().changed() ? "changed" : "synced";
             bx = right(g, mx, my, bx, y, "stop", Ore.Style.DARK, () -> confirmStop(world));
         }
+        if (world.file() != null) bx = right(g, mx, my, bx, y, "manage", Ore.Style.DARK, () -> manage(world));
         FaviconTexture picture = pictures.get(key(world));
         g.blit(picture == null ? NO_PICTURE : picture.textureLocation(), x + 4, y + 3, PICTURE, PICTURE, 0, 0, 64, 64, 64, 64);
 
@@ -182,6 +236,7 @@ public final class SyncScreen extends Screen {
         WorldPreview about = preview == null ? WorldPreview.NONE : preview.about();
         Component stateText = Component.translatable("chainlink.sync.state." + state, job == null ? 0 : job.percent());
         List<String> facts = new ArrayList<>();
+        facts.add(minecraftVersion(about).getString());
         if (about.played() > 0) facts.add(played(about).getString());
         if (!about.mode().isEmpty()) facts.add(mode(about).getString());
         long uploaded = world.file() == null ? 0 : WorldSync.uploadedAt(world.file());
@@ -189,7 +244,7 @@ public final class SyncScreen extends Screen {
                 : about.lastPlayed() > 0 ? Component.translatable("chainlink.sync.last_played", when(about.lastPlayed())) : Component.empty();
         int tx = x + PICTURE + 10, tw = bx - tx - 4, ty = y + 4;
         g.drawString(font, Ore.fit(font, world.name(), tw), tx, ty, Ore.WHITE, false);
-        for (String line : new String[]{String.join(", ", facts), when.getString(), stateText.getString()}) {
+        for (String line : new String[]{modpack(world).getString(), String.join(", ", facts), when.getString(), stateText.getString()}) {
             if (line.isEmpty()) continue;
             ty += 10;
             g.drawString(font, Ore.fit(font, line, tw), tx, ty, Ore.MUTED, false);
@@ -202,10 +257,11 @@ public final class SyncScreen extends Screen {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(world.name()));
         lines.add(state);
+        lines.add(modpack(world));
+        lines.add(minecraftVersion(about));
         if (about.played() > 0) lines.add(played(about));
         if (!about.mode().isEmpty()) lines.add(mode(about));
         if (about.day() > 0) lines.add(Component.translatable("chainlink.sync.day", about.day()));
-        if (!about.version().isEmpty()) lines.add(Component.literal("Minecraft " + about.version()));
         if (world.folder() != null && about.size() > 0) lines.add(Component.translatable("chainlink.sync.size", WorldCopies.size(about.size())));
         if (about.lastPlayed() > 0) lines.add(Component.translatable("chainlink.sync.last_played", when(about.lastPlayed())));
         if (uploaded > 0) {
@@ -220,6 +276,19 @@ public final class SyncScreen extends Screen {
             out.addAll(font.split(line, 260));
         }
         return out;
+    }
+
+    /** Such as "All the Mods 10 2.45", saying what isn't known. */
+    private static Component modpack(WorldSync.World world) {
+        PackName.Pack pack = WorldSync.pack(world);
+        return pack.name().isEmpty() ? Component.translatable("chainlink.sync.pack.unknown")
+                : pack.version().isEmpty() ? Component.translatable("chainlink.sync.pack.no_version", pack.name())
+                : Component.literal(pack.name() + " " + pack.version());
+    }
+
+    private static Component minecraftVersion(WorldPreview about) {
+        return about.version().isEmpty() ? Component.translatable("chainlink.sync.pack.unknown_minecraft")
+                : Component.literal("Minecraft " + about.version());
     }
 
     private static Component played(WorldPreview about) {
@@ -252,11 +321,48 @@ public final class SyncScreen extends Screen {
                 Component.translatable("chainlink.sync.stop"), Component.translatable("gui.cancel")));
     }
 
+    private void manage(WorldSync.World world) {
+        minecraft.setScreen(new ManageScreen(this, Component.literal(world.name()), Component.translatable("chainlink.sync.manage.world"),
+                new AskScreen.Choice(Component.translatable("chainlink.sync.move"), () -> move(world)),
+                new AskScreen.Choice(Component.translatable("chainlink.sync.delete"), () -> confirmTrash(world))));
+    }
+
+    private void move(WorldSync.World world) {
+        List<String> names = found.folders().stream().filter(f -> !f.id().equals(world.file().parent())).map(DriveFile::name).toList();
+        minecraft.setScreen(new FolderNameScreen(this, Component.translatable("chainlink.sync.move.title", world.name()), "", names,
+                name -> WorldSync.move(world.file(), name, this::reload)));
+    }
+
     private void confirmTrash(WorldSync.World world) {
-        minecraft.setScreen(new ConfirmScreen(yes -> {
+        confirm(Component.translatable("chainlink.sync.delete.title", world.name()),
+                Component.translatable(world.folder() == null ? "chainlink.sync.delete.body" : "chainlink.sync.delete.body.here"),
+                () -> WorldSync.trash(world.folder(), world.file(), this::reload));
+    }
+
+    private void manageFolder(DriveFile folder) {
+        minecraft.setScreen(new ManageScreen(this, Component.literal(folder.name()), Component.translatable("chainlink.sync.manage.folder"),
+                new AskScreen.Choice(Component.translatable("chainlink.sync.rename"), () -> rename(folder)),
+                new AskScreen.Choice(Component.translatable("chainlink.sync.delete"), () -> confirmTrashFolder(folder))));
+    }
+
+    private void rename(DriveFile folder) {
+        List<String> taken = found.folders().stream().filter(f -> !f.id().equals(folder.id())).map(DriveFile::name).toList();
+        minecraft.setScreen(new FolderNameScreen(this, Component.translatable("chainlink.sync.rename.title", folder.name()),
+                folder.name(), taken, name -> WorldSync.renameFolder(folder, name, this::reload), false));
+    }
+
+    private void confirmTrashFolder(DriveFile folder) {
+        List<WorldSync.World> inside = inside(folder);
+        confirm(Component.translatable("chainlink.sync.delete.title", folder.name()),
+                Component.translatable("chainlink.sync.delete.folder", inside.size()),
+                () -> WorldSync.trashFolder(folder, inside, this::reload));
+    }
+
+    private void confirm(Component title, Component body, Runnable yes) {
+        minecraft.setScreen(new ConfirmScreen(ok -> {
             minecraft.setScreen(this);
-            if (yes) WorldSync.trash(world.file(), this::reload);
-        }, Component.translatable("chainlink.sync.delete.title", world.name()), Component.translatable("chainlink.sync.delete.body")));
+            if (ok) yes.run();
+        }, title, body));
     }
 
     private void button(GuiGraphics g, int mx, int my, int x, int y, int w, Component label, Ore.Style style, Runnable action) {

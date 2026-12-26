@@ -20,7 +20,9 @@ public record SyncRecord(String fileId, String synced, WorldVersion version) {
     public static final String KIND = "chainlink", KIND_VALUE = "own-world", WORLD = "world", VERSION = "version",
             OPEN_BY = "openBy", OPEN_NAME = "openName", OPEN_AT = "openAt",
             /* Drive's own time also changes with the notes above. */
-            UPLOADED_AT = "uploadedAt", UPLOADED_BY = "uploadedBy";
+            UPLOADED_AT = "uploadedAt", UPLOADED_BY = "uploadedBy",
+            /* The modpack it was last played in. */
+            PACK = "pack", PACK_VERSION = "packVersion";
 
     public enum Step {
         /** This computer has the newest version. */

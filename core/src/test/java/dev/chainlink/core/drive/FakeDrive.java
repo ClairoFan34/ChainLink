@@ -32,6 +32,7 @@ final class FakeDrive implements AutoCloseable {
         byte[] bytes = {};
         final Map<String, String> notes = new TreeMap<>();
         boolean trashed;
+        final List<String> parents = new ArrayList<>(List.of("root"));
     }
 
     record Session(String fileId, JsonObject meta, long size, java.io.ByteArrayOutputStream got) {}
@@ -109,6 +110,17 @@ final class FakeDrive implements AutoCloseable {
                         new java.io.ByteArrayOutputStream()));
                 x.getResponseHeaders().add("Location", base + "/session/" + s);
                 x.sendResponseHeaders(200, -1);
+            } else if (path.equals("/drive/files") && method.equals("POST")) {
+                JsonObject meta = JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject();
+                String id = "folder-" + next++;
+                Stored f = new Stored();
+                apply(f, meta);
+                if (meta.has("parents")) {
+                    f.parents.clear();
+                    meta.getAsJsonArray("parents").forEach(p -> f.parents.add(p.getAsString()));
+                }
+                files.put(id, f);
+                json(x, 200, describe(id, f));
             } else if (path.equals("/drive/files")) {
                 JsonArray out = new JsonArray();
                 var m = java.util.regex.Pattern.compile("key='(.*?)' and value='(.*?)'").matcher(q.get("q"));
@@ -143,7 +155,11 @@ final class FakeDrive implements AutoCloseable {
             x.getResponseBody().write(f.bytes, from, cut ? (f.bytes.length - from) / 2 : f.bytes.length - from);
             x.getResponseBody().flush();
         } else {
-            if (method.equals("PATCH")) apply(f, JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject());
+            if (method.equals("PATCH")) {
+                apply(f, JsonParser.parseString(new String(body, StandardCharsets.UTF_8)).getAsJsonObject());
+                if (q.containsKey("removeParents")) f.parents.removeAll(List.of(q.get("removeParents").split(",")));
+                if (q.containsKey("addParents")) f.parents.add(q.get("addParents"));
+            }
             json(x, 200, describe(id, f));
         }
     }
@@ -222,6 +238,9 @@ final class FakeDrive implements AutoCloseable {
         o.addProperty("trashed", f.trashed);
         o.addProperty("modifiedTime", "2026-12-23T00:00:00.000Z");
         o.add("appProperties", notes);
+        JsonArray parents = new JsonArray();
+        f.parents.forEach(parents::add);
+        o.add("parents", parents);
         return o;
     }
 

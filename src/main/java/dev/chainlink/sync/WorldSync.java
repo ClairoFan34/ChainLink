@@ -6,6 +6,8 @@ import dev.chainlink.core.drive.DriveClient.DriveFile;
 import dev.chainlink.core.drive.DriveClient.DriveFileId;
 import dev.chainlink.core.drive.DriveException;
 import dev.chainlink.core.drive.DriveException.Kind;
+import dev.chainlink.core.drive.DriveFolders;
+import dev.chainlink.core.drive.PackName;
 import dev.chainlink.core.drive.SyncRecord;
 import dev.chainlink.core.drive.SyncRecord.Plan;
 import dev.chainlink.core.drive.SyncRecord.Step;
@@ -23,6 +25,7 @@ import dev.chainlink.shared.WorldCopies;
 import dev.chainlink.ui.OreToast;
 import dev.chainlink.ui.SyncUploadScreen;
 import net.minecraft.FileUtil;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.server.IntegratedServer;
@@ -33,6 +36,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,6 +79,8 @@ import java.util.stream.Stream;
 public final class WorldSync {
     private static final Logger LOG = LoggerFactory.getLogger("chainlink/sync");
     private static final int STILL_OPEN_EVERY = 5 * 60; // seconds
+    /** The modpack a world was last played in. */
+    private static final String PACK_FILE = "pack.txt";
     /** Chain Link's files that go along, so sharing with friends continues from the other computer. */
     private static final List<String> OURS = List.of("shared.json", "allowed.json");
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -137,7 +143,7 @@ public final class WorldSync {
      * {@code stopped} is for one in Drive that a world on this computer was synced with before. */
     public record World(Path folder, String name, SyncRecord record, DriveFile file, boolean stopped) {}
 
-    public record Found(List<World> worlds, Problem problem) {}
+    public record Found(List<World> worlds, List<DriveFile> folders, Problem problem) {}
 
     private static final Map<Path, Job> JOBS = new ConcurrentHashMap<>();
     /** The world that just closed, to show its upload once the menu is back. Any thread. */
@@ -147,6 +153,7 @@ public final class WorldSync {
     private static boolean started; // client thread
     private static int seconds; // client thread
     private static String computerId; // worker
+    private static final DriveFolders FOLDERS = new DriveFolders(); // worker
 
     private WorldSync() {}
 
@@ -269,7 +276,12 @@ public final class WorldSync {
         if (!GoogleAccount.signedIn()) return;
         // Worlds whose upload didn't happen last time, because the game was closed or crashed.
         try {
-            for (Path world : worldFolders(saves)) if (record(world).filter(SyncRecord::changed).isPresent()) upload(world);
+            for (Path world : worldFolders(saves)) {
+                SyncRecord r = record(world).orElse(null);
+                if (r == null) continue;
+                if (r.changed()) upload(world);
+                else if (!r.fileId().isEmpty()) WORKER.execute(() -> sortExisting(world, r.fileId()));
+            }
         } catch (IOException e) {
             LOG.warn("Couldn't look for worlds to upload: {}", e.toString());
         }
@@ -282,6 +294,8 @@ public final class WorldSync {
             Path world = key(server.getWorldPath(LevelResource.ROOT));
             Job job = JOBS.get(world);
             if (job != null) job.cancel();
+            // Also for worlds that aren't synced yet, so it's known when they are.
+            note(world, PACK_FILE, PackName.find(FMLPaths.GAMEDIR.get(), System.getenv()).encode());
             Optional<SyncRecord> r = record(world);
             if (r.isEmpty()) return;
             write(world, r.get().opened()); // from now on this computer has something Drive doesn't
@@ -373,7 +387,7 @@ public final class WorldSync {
         try {
             Map<String, String> ours = new HashMap<>();
             ours.put("version.txt", r.version().encode());
-            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt")) {
+            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt", PACK_FILE)) {
                 Path f = job.world.resolve("chainlink").resolve(name);
                 if (Files.isRegularFile(f)) ours.put(name, Files.readString(f, StandardCharsets.UTF_8));
             }
@@ -388,6 +402,9 @@ public final class WorldSync {
             notes.put(SyncRecord.VERSION, r.version().id());
             notes.put(SyncRecord.UPLOADED_AT, Long.toString(System.currentTimeMillis()));
             notes.put(SyncRecord.UPLOADED_BY, computerName());
+            PackName.Pack pack = pack(job.world);
+            notes.put(SyncRecord.PACK, pack.name().isEmpty() ? null : pack.name());
+            notes.put(SyncRecord.PACK_VERSION, pack.version().isEmpty() ? null : pack.version());
             notes.put(SyncRecord.OPEN_BY, null);
             notes.put(SyncRecord.OPEN_NAME, null);
             notes.put(SyncRecord.OPEN_AT, null);
@@ -401,8 +418,54 @@ public final class WorldSync {
             write(job.world, new SyncRecord(sent.id(), r.version().id(), now.version()));
             if (job.world.equals(open)) openFile = sent.id();
             LOG.info("Uploaded {} ({} MB)", job.world.getFileName(), sent.size() >> 20);
+            sort(drive, job.world, sent, true);
         } finally {
             Files.deleteIfExists(zip);
+        }
+    }
+
+    /** The modpack this world was last played in here. Unknown when it hasn't been played since this was noted. */
+    private static PackName.Pack pack(Path world) {
+        try {
+            Path f = world.resolve("chainlink").resolve(PACK_FILE);
+            return Files.isRegularFile(f) ? PackName.Pack.decode(Files.readString(f, StandardCharsets.UTF_8)) : PackName.Pack.UNKNOWN;
+        } catch (IOException e) {
+            return PackName.Pack.UNKNOWN;
+        }
+    }
+
+    /** The modpack of a world in the list. */
+    public static PackName.Pack pack(World world) {
+        if (world.folder() != null) return pack(world.folder());
+        Map<String, String> notes = world.file().notes();
+        return new PackName.Pack(notes.getOrDefault(SyncRecord.PACK, ""), notes.getOrDefault(SyncRecord.PACK_VERSION, ""));
+    }
+
+    /** A world uploaded before there were folders, or whose move didn't work. */
+    private static void sortExisting(Path world, String fileId) {
+        try {
+            DriveClient drive = GoogleAccount.drive();
+            sort(drive, world, drive.get(new DriveFileId(fileId)), false);
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.info("Couldn't look at {} in Drive: {}", world.getFileName(), e.getMessage());
+        }
+    }
+
+    /** Puts the world's file in the folder for its modpack or version. Never fails the sync. */
+    private static void sort(DriveClient drive, Path world, DriveFile file, boolean resort) {
+        try {
+            String version = "";
+            try {
+                version = readPreview(world).version();
+            } catch (IOException | RuntimeException e) {
+                LOG.debug("No version in {}", world.getFileName());
+            }
+            if (version.isBlank()) version = SharedConstants.getCurrentVersion().getName();
+            String loader = ModList.get().isLoaded("neoforge") ? "NeoForge" : "Forge";
+            FOLDERS.sort(drive, file, PackName.folder(FMLPaths.GAMEDIR.get(), System.getenv(), loader, version),
+                    loader + " " + version, resort);
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Couldn't move {} into its folder in Drive: {}", world.getFileName(), e.toString());
         }
     }
 
@@ -480,7 +543,7 @@ public final class WorldSync {
             GoogleAccount.drive().download(file, zip, n -> job.percent = (int) (n * 95 / size), () -> job.cancelled);
             Map<String, String> notes = WorldZip.unpack(zip, fresh, () -> job.cancelled);
             Files.createDirectories(fresh.resolve("chainlink"));
-            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt")) {
+            for (String name : List.of(OURS.get(0), OURS.get(1), "mods.txt", PACK_FILE)) {
                 if (notes.containsKey(name)) note(fresh, name, notes.get(name));
             }
             WorldVersion version;
@@ -554,12 +617,14 @@ public final class WorldSync {
             List<World> out = new ArrayList<>();
             Map<String, DriveFile> drive = new LinkedHashMap<>();
             Problem problem = null;
+            List<DriveFile> folders = List.of();
             GoogleAccount.readAddress();
             if (GoogleAccount.signedIn()) {
                 try {
                     for (DriveFile f : GoogleAccount.drive().list(SyncRecord.KIND, SyncRecord.KIND_VALUE)) {
                         drive.put(f.id(), f);
                     }
+                    folders = FOLDERS.all(GoogleAccount.drive());
                 } catch (DriveException e) {
                     LOG.warn("Couldn't list the worlds in Drive: {}", e.getMessage());
                     problem = Problem.of(e);
@@ -577,8 +642,8 @@ public final class WorldSync {
             }
             out.sort(Comparator.comparing((World w) -> w.record() == null && w.file() == null)
                     .thenComparing(w -> w.name().toLowerCase(Locale.ROOT)));
-            return new Found(out, problem);
-        }, (found, problem) -> then.accept(found == null ? new Found(List.of(), problem) : found));
+            return new Found(out, folders, problem);
+        }, (found, problem) -> then.accept(found == null ? new Found(List.of(), List.of(), problem) : found));
     }
 
     /** What the list shows about a world. {@code picture} is a PNG, or null. */
@@ -721,10 +786,61 @@ public final class WorldSync {
         return download(saves().resolve(folder), world.file());
     }
 
-    /** Moves a world's zip to Drive's trash. */
-    public static void trash(DriveFile file, Runnable then) {
-        later(() -> {
+    /**
+     * Moves a world's zip to Drive's trash. A world on this computer stays here, and stops syncing.
+     *
+     * @param folder that world, or null when it's only in Drive
+     */
+    public static void trash(Path folder, DriveFile file, Runnable then) {
+        cancel(folder);
+        change(() -> {
             GoogleAccount.drive().trash(new DriveFileId(file.id()));
+            if (folder != null) forget(folder, file.id());
+        }, then);
+    }
+
+    /** Moves a folder to Drive's trash, with the worlds in it. */
+    public static void trashFolder(DriveFile folder, List<World> inside, Runnable then) {
+        for (World w : inside) cancel(w.folder());
+        change(() -> {
+            DriveClient drive = GoogleAccount.drive();
+            for (World w : inside) {
+                drive.trash(new DriveFileId(w.file().id()));
+                if (w.folder() != null) forget(w.folder(), w.file().id());
+            }
+            drive.trash(new DriveFileId(folder.id()));
+        }, then);
+    }
+
+    public static void move(DriveFile file, String folder, Runnable then) {
+        change(() -> FOLDERS.move(GoogleAccount.drive(), file, folder), then);
+    }
+
+    public static void renameFolder(DriveFile folder, String name, Runnable then) {
+        change(() -> GoogleAccount.drive().rename(new DriveFileId(folder.id()), name), then);
+    }
+
+    private static void cancel(Path world) {
+        Job job = world == null ? null : job(world);
+        if (job != null) job.cancel();
+    }
+
+    /** The world's file in Drive is gone, so there is nothing to continue with. */
+    private static void forget(Path world, String fileId) throws IOException {
+        for (Path f : List.of(recordFile(world), stoppedFile(world))) {
+            if (read(world, f).filter(r -> r.fileId().equals(fileId)).isPresent()) Files.delete(f);
+        }
+        if (isOpen(world) && record(world).isEmpty()) open = null;
+    }
+
+    private interface Change {
+        void run() throws IOException;
+    }
+
+    /** Changes something in Drive, and says when that didn't work. */
+    private static void change(Change change, Runnable then) {
+        later(() -> {
+            change.run();
             return true;
         }, (ok, problem) -> {
             if (problem != null) OreToast.info(Component.translatable("chainlink.sync.title"), problem.text());
