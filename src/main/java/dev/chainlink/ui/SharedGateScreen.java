@@ -1,15 +1,19 @@
 package dev.chainlink.ui;
 
 import dev.chainlink.discord.Social;
+import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.HostSwitch;
 import dev.chainlink.shared.HostedWorlds;
 import dev.chainlink.shared.HostedWorlds.Check;
+import dev.chainlink.shared.HostedWorlds.Step;
+import dev.chainlink.shared.LastPlayed;
 import dev.chainlink.shared.NewerWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -87,6 +91,32 @@ public final class SharedGateScreen extends AskScreen {
     }
 
     private void checked(Check c) {
+        Optional<Social.Elsewhere> newer = toFriends || c.step() == Step.NOTHING ? Optional.empty()
+                : Social.get().versionElsewhere(world, c.versions());
+        if (newer.isPresent()) warn(c, newer.get());
+        else proceed(c);
+    }
+
+    /** A friend who's online has a version that isn't on this computer. */
+    private void warn(Check c, Social.Elsewhere friend) {
+        Optional<LastPlayed.World> ours = LastPlayed.of(world);
+        boolean older = ours.isPresent() && friend.at().isBefore(ours.get().at().truncatedTo(ChronoUnit.MINUTES));
+        var text = Component.translatable(older ? "chainlink.newer.other" : "chainlink.newer.about", friend.name(),
+                LastPlayedText.when(friend.at()));
+        ours.ifPresent(w -> text.append("\n\n").append(Component.translatable("chainlink.newer.ours", LastPlayedText.of(w))));
+        Choice anyway = new Choice(Component.translatable("chainlink.newer.anyway"), () -> proceed(c));
+        if (!ChainLinkSettings.discordStatus()) { // asking goes through our own status
+            ask(text, anyway);
+            return;
+        }
+        ask(text, new Choice(Component.translatable("chainlink.newer.ask", friend.name()), () -> minecraft.setScreen(
+                WaitingForHostScreen.asking(world, friend, () -> {
+                    minecraft.setScreen(this);
+                    proceed(c);
+                }, this::onClose))), anyway);
+    }
+
+    private void proceed(Check c) {
         switch (c.step()) {
             case NOTHING -> ask(Component.translatable("chainlink.gate.nothing"));
             case PLAY -> open(c.folder());

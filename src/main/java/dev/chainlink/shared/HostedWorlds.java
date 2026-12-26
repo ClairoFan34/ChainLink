@@ -65,6 +65,11 @@ public final class HostedWorlds {
             return copy.madeAt();
         }
 
+        /** The versions on this computer that can be opened. */
+        public List<WorldVersion> versions() {
+            return Stream.of(mine, copy == null ? null : copy.version()).filter(java.util.Objects::nonNull).toList();
+        }
+
         public String lastHost() {
             return info == null ? "?" : info.host().name();
         }
@@ -130,21 +135,26 @@ public final class HostedWorlds {
         }
     }
 
-    /** The world in {@code saves}, or null. When the folder was duplicated, the one that was played on. */
+    /** The world in {@code saves}, or null. */
     private static Path find(UUID world) throws IOException {
-        Path found = null;
-        WorldVersion best = null;
-        if (!Files.isDirectory(saves())) return null;
+        return folders().get(world);
+    }
+
+    /** Every shared world in {@code saves}. When a folder was duplicated, the one that was played on. */
+    static Map<UUID, Path> folders() throws IOException {
+        Map<UUID, Path> found = new LinkedHashMap<>();
+        Map<UUID, WorldVersion> best = new LinkedHashMap<>();
+        if (!Files.isDirectory(saves())) return found;
         try (Stream<Path> folders = Files.list(saves())) {
             for (Path p : folders.toList()) {
                 if (p.getFileName().toString().startsWith(".chainlink-")) continue;
                 try {
                     var file = SharedWorldFile.read(p);
-                    if (file.isEmpty() || !file.get().version().world().equals(world)) continue;
-                    WorldVersion v = file.get().version();
-                    if (best != null && v.relationTo(best) != WorldVersion.Relation.NEWER) continue;
-                    best = v;
-                    found = p;
+                    if (file.isEmpty()) continue;
+                    WorldVersion v = file.get().version(), other = best.get(v.world());
+                    if (other != null && v.relationTo(other) != WorldVersion.Relation.NEWER) continue;
+                    best.put(v.world(), v);
+                    found.put(v.world(), p);
                 } catch (IOException damaged) {
                     LOG.debug("Skipping {}", p.getFileName());
                 }

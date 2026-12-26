@@ -2,6 +2,8 @@ package dev.chainlink;
 
 import dev.chainlink.mixin.DisconnectedScreenAccessor;
 import dev.chainlink.shared.HostSwitch;
+import dev.chainlink.shared.LastPlayed;
+import dev.chainlink.shared.OpenRequests;
 import dev.chainlink.shared.SharedWorld;
 import dev.chainlink.sync.WorldSync;
 import dev.chainlink.shared.WorldCopies;
@@ -145,6 +147,8 @@ public final class ChainLinkClient {
         Social.get().tick();
         WorldCopies.tick();
         HostSwitch.tick();
+        LastPlayed.tick();
+        OpenRequests.tick();
         WorldSync.tick();
         OpenToFriendsScreen.PendingInvites.tick();
         try {
