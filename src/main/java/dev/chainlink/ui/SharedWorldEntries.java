@@ -2,6 +2,7 @@ package dev.chainlink.ui;
 
 import dev.chainlink.shared.HostedWorlds;
 import dev.chainlink.shared.HostedWorlds.Offered;
+import dev.chainlink.shared.LastPlayed;
 import dev.chainlink.shared.WorldCopies;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -43,6 +44,7 @@ public final class SharedWorldEntries {
             if (readFor != screen) {
                 readFor = screen;
                 offered = List.of();
+                LastPlayed.refresh();
                 HostedWorlds.offered().thenAccept(found -> offered = found);
             }
             WorldSelectionList list = null;
@@ -93,7 +95,8 @@ public final class SharedWorldEntries {
         }
 
         private Component about() {
-            return Component.translatable("chainlink.offered.about", world.lastHost(), CopiesScreen.when(world.at()));
+            return Component.translatable("chainlink.offered.about", world.lastHost(),
+                    LastPlayed.of(world.world()).map(w -> LastPlayedText.when(w.at())).orElseGet(() -> LastPlayedText.when(world.at())));
         }
 
         @Override

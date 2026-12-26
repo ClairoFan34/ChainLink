@@ -162,15 +162,16 @@ public final class HostSwitch {
         if (opening != null) {
             boolean right = world.filter(opening::equals).isPresent();
             opening = null;
-            if (!right || server.isPublished()) return;
-            if (HostSafety.publish(server, server.getDefaultGameType(), false, HttpUtil.getAvailablePort())) {
-                ChainLinkClient.say(Component.translatable("chainlink.moving.hosting"));
-            } else {
-                ChainLinkClient.say(Component.translatable("commands.publish.failed"));
-            }
+            if (right) openToFriends(server);
             return;
         }
         if (world.isPresent() && server.isPublished()) warnAboutSecondHost(world.get());
+    }
+
+    static void openToFriends(IntegratedServer server) {
+        if (server.isPublished()) return;
+        boolean open = HostSafety.publish(server, server.getDefaultGameType(), false, HttpUtil.getAvailablePort());
+        ChainLinkClient.say(Component.translatable(open ? "chainlink.moving.hosting" : "commands.publish.failed"));
     }
 
     /** Nothing can stop two members from hosting at once, but both are told. */
