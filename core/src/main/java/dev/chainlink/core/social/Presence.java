@@ -30,7 +30,7 @@ public final class Presence {
     }
 
     private static final String DETAILS_PREFIX = "Playing as ";
-    private static final Pattern DETAILS = Pattern.compile("^Playing as ([A-Za-z0-9_]{3,16})$");
+    private static final Pattern DETAILS = Pattern.compile("^Playing as ([A-Za-z0-9_]{3,16})(?: · .*)?$");
 
     private Presence() {}
 
@@ -38,6 +38,22 @@ public final class Presence {
     public static String details(String minecraftName) {
         String name = SafetyCheck.normaliseMinecraftName(minecraftName);
         return name == null ? "Playing" : DETAILS_PREFIX + name;
+    }
+
+    /** The details line with the dimension the player is in, when they're in a world. */
+    public static String details(String minecraftName, String dimension) {
+        String line = details(minecraftName);
+        return dimension == null || dimension.isEmpty() ? line : line + " · " + dimension;
+    }
+
+    /**
+     * Who else is in the world, for the end of the details line, or "" when the player is alone. Only people the host
+     * let in are called friends: on a public server they're just other players.
+     */
+    public static String company(int others, boolean friends) {
+        if (others < 1) return "";
+        String who = friends ? "friend" : "other player";
+        return "with " + others + " " + who + (others == 1 ? "" : "s");
     }
 
     /** Reads a friend's Minecraft name from their details line. Empty when absent or malformed. */

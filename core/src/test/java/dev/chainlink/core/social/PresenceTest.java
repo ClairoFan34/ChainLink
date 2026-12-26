@@ -7,6 +7,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class PresenceTest {
     @Test
     void roundTripsMinecraftName() {
+        assertEquals("Playing as Notch · The Nether", Presence.details("Notch", "The Nether"));
+        assertEquals("Notch", Presence.minecraftName("Playing as Notch · The Nether").orElseThrow());
+        assertEquals("Playing as Notch", Presence.details("Notch", null));
+        assertEquals("", Presence.company(0, true));
+        assertEquals("with 1 friend", Presence.company(1, true));
+        assertEquals("with 2 friends", Presence.company(2, true));
+        assertEquals("with 40 other players", Presence.company(40, false));
         String details = Presence.details("Notch");
         assertEquals("Playing as Notch", details);
         assertEquals("Notch", Presence.minecraftName(details).orElseThrow());

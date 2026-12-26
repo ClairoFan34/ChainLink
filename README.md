@@ -108,6 +108,7 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three checkboxes, saved in `config/chainlink.properties`:
+- Your status shows your **modpack's name and icon** instead of Chain Link's, the **dimension** you're in, such as The Nether, and **how many friends** are in the world with you. The name comes from Prism Launcher, CurseForge, ATLauncher or the Modrinth app; without a pack it says Minecraft and the version. Discord only takes pictures from the web, so the icon is the one CurseForge or Modrinth serves for the pack. To find it, Chain Link may send Modrinth the pack's name or ID, nothing about you. A pack that's on neither, or an icon you set yourself, shows Chain Link's icon. These show while you're signed in to Discord in Chain Link.
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list and to show the pop-up when you host.
 - **Pop up when a friend is hosting** (on by default). Off hides the pop-ups; friends' worlds still show in your lists.
 - **Allow invites from the Discord app** (off by default). Lets you send an invite to your open world from Discord itself. Pop-ups and Join don't need it.

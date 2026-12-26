@@ -282,7 +282,10 @@ public final class Social {
                 players = Math.max(1, server.getPlayerCount());
                 max = Math.max(players + 1, server.getMaxPlayers());
             }
-            String details = Presence.details(mc.getUser().getName());
+            String details = Presence.details(mc.getUser().getName(), GameShown.dimension(mc));
+            String company = GameShown.company(mc);
+            if (!company.isEmpty()) details += " · " + company;
+            GameShown.Game game = GameShown.get(mc);
             Optional<JoinAddress> address = hosting ? ChainLinkClient.LINK.address() : Optional.empty();
             String party = asking != null ? HostBeacon.Ask.encode(asking.keys().publicKey(), asking.session())
                     : address.map(this::hostParty).orElse(null);
@@ -296,12 +299,12 @@ public final class Social {
             // Discord only offers its own invite button for a status with a join secret, so without one it stays away.
             String secret = hosting && ChainLinkSettings.discordInvites() && selfId() != 0
                     ? HOST_SECRET + Long.toUnsignedString(selfId()) : null;
-            String signature = where + "|" + details + "|" + party + "|" + players + "|" + max + "|" + (secret != null);
+            String signature = where + "|" + details + "|" + party + "|" + players + "|" + max + "|" + (secret != null) + "|" + game;
             long now = System.currentTimeMillis();
             if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
             lastPresenceSignature = signature;
             lastPresenceAt = now;
-            publish(where, details, party, players, max, secret, versions);
+            publish(game, where, details, party, players, max, secret, versions);
         });
     }
 
@@ -324,14 +327,24 @@ public final class Social {
         tick();
     }
 
-    private void publish(Presence.Where where, String details, String party, int players, int max, String joinSecret,
+    private void publish(GameShown.Game game, Presence.Where where, String details, String party, int players, int max, String joinSecret,
                          boolean versions) {
         Memory activity = Handles.newHandle();
         Memory partyHandle = null;
         Memory secrets = null;
+        Memory assets = null;
         lib.Discord_Activity_Init(activity);
         try {
             lib.Discord_Activity_SetType(activity, DiscordNative.ACTIVITY_TYPE_PLAYING);
+            // The modpack and its icon, in place of Chain Link's own.
+            lib.Discord_Activity_SetName(activity, Handles.in(game.name()));
+            if (game.icon() != null) {
+                assets = Handles.newHandle();
+                lib.Discord_ActivityAssets_Init(assets);
+                lib.Discord_ActivityAssets_SetLargeImage(assets, Handles.in(game.icon()));
+                lib.Discord_ActivityAssets_SetLargeText(assets, Handles.in(game.about()));
+                lib.Discord_Activity_SetAssets(activity, assets);
+            }
             lib.Discord_Activity_SetDetails(activity, Handles.in(details));
             lib.Discord_Activity_SetState(activity, Handles.in(where.text));
             if (party != null) {
@@ -368,6 +381,7 @@ public final class Social {
             lib.Discord_Client_UpdateRichPresence(client, activity, cb, NO_FREE, Pointer.NULL);
         } finally {
             if (secrets != null) lib.Discord_ActivitySecrets_Drop(secrets);
+            if (assets != null) lib.Discord_ActivityAssets_Drop(assets);
             if (partyHandle != null) lib.Discord_ActivityParty_Drop(partyHandle);
             lib.Discord_Activity_Drop(activity);
         }
