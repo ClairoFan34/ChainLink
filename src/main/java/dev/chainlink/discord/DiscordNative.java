@@ -126,6 +126,12 @@ public interface DiscordNative extends Library {
     void Discord_Activity_Init(Pointer self);
     void Discord_Activity_Drop(Pointer self);
     void Discord_Activity_SetType(Pointer self, int value);
+    void Discord_Activity_SetName(Pointer self, DString.ByValue value);
+    void Discord_Activity_SetAssets(Pointer self, Pointer value);
+    void Discord_ActivityAssets_Init(Pointer self);
+    void Discord_ActivityAssets_Drop(Pointer self);
+    void Discord_ActivityAssets_SetLargeImage(Pointer self, DString value);
+    void Discord_ActivityAssets_SetLargeText(Pointer self, DString value);
     void Discord_Activity_SetState(Pointer self, DString value);
     byte Discord_Activity_State(Pointer self, DString returnValue);
     void Discord_Activity_SetDetails(Pointer self, DString value);

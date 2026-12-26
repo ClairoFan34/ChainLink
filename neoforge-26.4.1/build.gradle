@@ -70,6 +70,7 @@ def EVERYWHERE = [
         '.getHolder('                                        : '.get(',
         'Util.getPlatform().open'                            : 'com.mojang.blaze3d.Blaze3D.open',
         '.registry().location()'                             : '.registry().identifier()',
+        '.dimension().location()'                            : '.dimension().identifier()',
         'new ClickEvent(ClickEvent.Action.RUN_COMMAND, '     : 'new ClickEvent.RunCommand(',
         'new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, ': 'new ClickEvent.CopyToClipboard(',
         'new HoverEvent(HoverEvent.Action.SHOW_TEXT, '       : 'new HoverEvent.ShowText(',
