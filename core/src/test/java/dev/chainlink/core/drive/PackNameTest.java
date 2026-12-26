@@ -66,4 +66,14 @@ class PackNameTest {
         String name = PackName.find(dir, Map.of("INST_NAME", "é😀".repeat(100))).name();
         assertTrue(name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 100);
     }
+
+    @Test
+    void doesNotRepeatTheNameInTheVersion() throws IOException {
+        Path g = game("sunlit/minecraft");
+        Path cfg = dir.resolve("sunlit/instance.cfg");
+        Files.writeString(cfg, "name=Society: Sunlit Valley\nManagedPackVersionName=4.2.3\n");
+        assertEquals(new PackName.Pack("Society: Sunlit Valley", "4.2.3"), PackName.find(g, Map.of()));
+        Files.writeString(cfg, "name=Society: Sunlit Valley\nManagedPackVersionName=Society: Sunlit Valley 4.2.3\n");
+        assertEquals(new PackName.Pack("Society: Sunlit Valley", "4.2.3"), PackName.find(g, Map.of()));
+    }
 }

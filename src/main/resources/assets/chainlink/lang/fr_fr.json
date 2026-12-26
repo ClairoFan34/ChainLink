@@ -287,6 +287,8 @@
   "chainlink.sync.delete": "Supprimer",
   "chainlink.sync.delete.title": "Mettre %s dans la corbeille de Google Drive ?",
   "chainlink.sync.delete.body": "Tes ordinateurs ne recevront plus ce monde depuis Drive. Les mondes déjà sur un ordinateur y restent.",
+  "chainlink.sync.playing_now": "En cours de jeu",
+  "chainlink.sync.in_drive": "Dans Google Drive",
   "chainlink.sync.pack.unknown": "Modpack : inconnu",
   "chainlink.sync.pack.no_version": "%s (version inconnue)",
   "chainlink.sync.pack.unknown_minecraft": "Version de Minecraft inconnue",

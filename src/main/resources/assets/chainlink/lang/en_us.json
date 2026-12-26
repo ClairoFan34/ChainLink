@@ -304,6 +304,8 @@
   "chainlink.sync.delete": "Delete",
   "chainlink.sync.delete.title": "Move %s to Google Drive's trash?",
   "chainlink.sync.delete.body": "Your computers stop getting this world from Drive. Worlds that are on a computer stay there.",
+  "chainlink.sync.playing_now": "Playing now",
+  "chainlink.sync.in_drive": "In Google Drive",
   "chainlink.sync.pack.unknown": "Modpack: unknown",
   "chainlink.sync.pack.no_version": "%s (version unknown)",
   "chainlink.sync.pack.unknown_minecraft": "Minecraft version unknown",

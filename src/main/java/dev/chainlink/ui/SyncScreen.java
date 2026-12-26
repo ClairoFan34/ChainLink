@@ -169,23 +169,30 @@ public final class SyncScreen extends Screen {
         }
     }
 
-    /** Worlds under their Drive folders, then any outside them, then those that are only on this computer. */
+    /** The world being played, then worlds under their Drive folders, then any outside them, then those that are only on this computer. */
     private List<Line> lines() {
         List<Line> out = new ArrayList<>();
         if (found == null) return out;
         List<WorldSync.World> rest = new ArrayList<>(found.worlds());
+        for (WorldSync.World world : found.worlds()) {
+            if (world.folder() == null || !WorldSync.isWorldRunning(world.folder())) continue;
+            out.add(new Line(null, Component.translatable("chainlink.sync.playing_now"), null));
+            out.add(new Line(world, null, null));
+            rest.remove(world);
+        }
         for (DriveFile folder : found.folders()) {
             out.add(new Line(null, Component.literal(folder.name()), folder));
             for (WorldSync.World world : inside(folder)) {
-                out.add(new Line(world, null, null));
-                rest.remove(world);
+                if (rest.remove(world)) out.add(new Line(world, null, null));
             }
         }
-        boolean folders = !out.isEmpty();
+        // Once there is a heading, everything after it needs one too.
+        boolean headings = !out.isEmpty();
         for (boolean drive : new boolean[]{true, false}) {
             List<WorldSync.World> some = rest.stream().filter(w -> (w.record() != null || w.file() != null) == drive).toList();
-            if (folders && !some.isEmpty()) {
-                out.add(new Line(null, Component.translatable(drive ? "chainlink.sync.no_folder" : "chainlink.sync.state.off"), null));
+            if (headings && !some.isEmpty()) {
+                out.add(new Line(null, Component.translatable(!drive ? "chainlink.sync.state.off"
+                        : found.folders().isEmpty() ? "chainlink.sync.in_drive" : "chainlink.sync.no_folder"), null));
             }
             some.forEach(w -> out.add(new Line(w, null, null)));
         }

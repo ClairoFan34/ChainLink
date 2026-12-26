@@ -57,6 +57,10 @@ public final class PackName {
         if (version.isEmpty()) version = json(curse, "installedModpack", "installedFile", "displayName");
         if (version.isEmpty()) version = json(at, "launcher", "version");
         if (version.isEmpty() && prism != null) version = setting(prism, "ManagedPackVersionName");
+        // Some packs give their version as "Name 1.2.3". The name is shown already.
+        if (!name.isEmpty() && version.regionMatches(true, 0, name, 0, name.length())) {
+            version = version.substring(name.length()).replaceFirst("^[\\s\\-_:]+", "");
+        }
         return new Pack(name, version);
     }
 

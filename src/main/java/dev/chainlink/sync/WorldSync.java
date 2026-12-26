@@ -436,7 +436,14 @@ public final class WorldSync {
 
     /** The modpack of a world in the list. */
     public static PackName.Pack pack(World world) {
-        if (world.folder() != null) return pack(world.folder());
+        if (world.folder() != null) {
+            PackName.Pack noted = pack(world.folder());
+            if (!noted.name().isEmpty()) return noted;
+            // Each pack keeps its own saves, so a world here belongs to the pack that is running. Which version of the
+            // pack it was last played in is only known for the one being played.
+            PackName.Pack now = PackName.find(FMLPaths.GAMEDIR.get(), System.getenv());
+            return isWorldRunning(world.folder()) ? now : new PackName.Pack(now.name(), "");
+        }
         Map<String, String> notes = world.file().notes();
         return new PackName.Pack(notes.getOrDefault(SyncRecord.PACK, ""), notes.getOrDefault(SyncRecord.PACK_VERSION, ""));
     }
@@ -752,7 +759,8 @@ public final class WorldSync {
         }
     }
 
-    private static boolean isWorldRunning(Path world) {
+    /** Whether this is the world being played, synced or not. Client thread. */
+    public static boolean isWorldRunning(Path world) {
         var server = Minecraft.getInstance().getSingleplayerServer();
         return server != null && key(server.getWorldPath(LevelResource.ROOT)).equals(key(world));
     }
