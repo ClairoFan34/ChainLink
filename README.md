@@ -78,6 +78,13 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 - Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
 - **My computers** only shows in jars built with a Google client secret, such as the release jars.
 
+### Move a world from 1.20.1 to 1.21.1
+- In the 1.21.1 version, **Settings > Older worlds** lists the 1.20.1 worlds on your computer, also the ones in other game folders of the same launcher. If yours isn't there, drag its folder onto the window.
+- Chain Link copies the world and upgrades the copy. The 1.20.1 world isn't changed, and neither are friends' copies of it or its version in Google Drive.
+- First you see what can go wrong: there's no way back to 1.20.1, which of the world's mods aren't installed, and what mods can lose. You also see this when you open a 1.20.1 world from Singleplayer.
+- Minecraft doesn't upgrade items inside many modded blocks: a stack of 64 becomes 1 and loses its enchantments. Chain Link upgrades those too, along with fluids in tanks and extra equipment slots where the mod still stores them the same way.
+- Look at your chests, machines and gear in the new world, and keep the old one until you're sure everything is there.
+
 ### Settings
 The **Settings** tab at the top of the Chain Link menu has three checkboxes, saved in `config/chainlink.properties`:
 - **Show Chain Link in my Discord status** (on by default). Off clears Chain Link from your Discord profile. Friends' Chain Link uses your status to put you on their list and to show the pop-up when you host.
@@ -100,7 +107,8 @@ Both can be changed under Options > Controls > Key Binds > Chain Link.
 ## Known limits
 
 - The Forge 1.20.1 version is new. Discord sign-in and pop-ups, a real e4mc link, Google Drive sync, and playing on Windows or macOS haven't been tried with it yet.
-- Everyone in a world needs the same Minecraft version, so a 1.20.1 player can't join a 1.21.1 world. Copies and synced worlds from 1.21.1 can't be opened in 1.20.1 either, and Chain Link refuses them there instead of damaging them.
+- Everyone in a world needs the same Minecraft version, so a 1.20.1 player can't join a 1.21.1 world. Copies and synced worlds from 1.21.1 can't be opened in 1.20.1 either, and Chain Link refuses them there instead of damaging them. A 1.20.1 world can move to 1.21.1, but not back.
+- Moving a world to 1.21.1 was tried with Create, Iron Chests, Farmer's Delight, Sophisticated Storage and Backpacks, and Curios. Other mods may lose more.
 - With other launchers (including the official one), Minecraft has to be running already to join from Discord.
 - Pressing Join takes a few seconds: your game asks your friend's, which sends the address only if you're allowed. It is encrypted for your game alone, so your world's address can't be read from your Discord status. Both of you need your Discord status on, and not set to Invisible.
 - Pop-ups reach about 25 allowed friends at a time; friends who are playing go first.

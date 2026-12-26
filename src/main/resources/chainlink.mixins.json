@@ -6,6 +6,8 @@
   "client": [
     "ChatComponentMixin",
     "ConnectScreenMixin",
+    "DataFixTypesMixin",
+    "DimensionDataStorageMixin",
     "DisconnectedScreenAccessor",
     "NetworkRegistryAccessor",
     "ServerStatusPacketListenerImplMixin",

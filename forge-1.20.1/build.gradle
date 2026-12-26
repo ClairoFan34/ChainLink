@@ -134,11 +134,15 @@ def IN_FILE = [
 
 def sharedJava = rootProject.file('src/main/java')
 def ownJava = file('src/main/java')
+// Upgrading worlds from 1.20.1 only exists in the 1.21.1 version.
+def ONLY_1_21 = ['dev/chainlink/upgrade/**', 'dev/chainlink/ui/UpgradeWorldScreen.java',
+                 'dev/chainlink/mixin/DataFixTypesMixin.java', 'dev/chainlink/mixin/DimensionDataStorageMixin.java']
 def generated = layout.buildDirectory.dir('generated/sources/shared')
 def shareSources = tasks.register('shareSources', Sync) {
     from sharedJava
     def own = fileTree(ownJava).matching { include '**/*.java' }
     def ownPaths = provider { own.collect { ownJava.toPath().relativize(it.toPath()).toString().replace('\\', '/') } as Set }
+    exclude ONLY_1_21
     exclude { !it.directory && ownPaths.get().contains(it.path) }
     into generated
     inputs.files(own).withPropertyName('own')

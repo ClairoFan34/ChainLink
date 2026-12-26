@@ -47,6 +47,13 @@ public final class SettingsScreen extends Screen {
             int sw = font.width(sync) + 14, sx = cx - sw - 4;
             Ore.button(g, font, sx, y - 7, sw, 18, sync, Ore.Style.DARK, Ore.inside(mx, my, sx, y - 7, sw, 18), true);
             hits.add(new Hit(sx, y - 7, sw, 18, () -> minecraft.setScreen(new SyncScreen(this))));
+            cx = sx;
+        }
+        if (UpgradeScreen.available()) {
+            Component old = Component.translatable("chainlink.upgrade.button");
+            int ow = font.width(old) + 14, ox = cx - ow - 4;
+            Ore.button(g, font, ox, y - 7, ow, 18, old, Ore.Style.DARK, Ore.inside(mx, my, ox, y - 7, ow, 18), true);
+            hits.add(new Hit(ox, y - 7, ow, 18, () -> UpgradeScreen.open(this)));
         }
         y += 16;
         y = row(g, mx, my, x, y, w, "chainlink.settings.status", s.discordStatus(), old -> old.withDiscordStatus(!old.discordStatus()));

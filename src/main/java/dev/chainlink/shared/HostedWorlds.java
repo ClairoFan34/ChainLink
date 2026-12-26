@@ -80,6 +80,12 @@ public final class HostedWorlds {
         }
     }
 
+    /** Makes a copy of a shared world a shared world of its own, with the same friends. */
+    public static void separate(Path world) throws IOException {
+        Optional<SharedWorldFile> file = SharedWorldFile.read(world);
+        if (file.isPresent()) new SharedWorldFile(WorldVersion.first(), file.get().members()).write(world);
+    }
+
     private static Path saves() {
         return Minecraft.getInstance().getLevelSource().getBaseDir();
     }
