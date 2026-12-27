@@ -94,25 +94,27 @@ public final class WorldCopies {
 
     /** Reads what's on this computer. Completes on the client thread. */
     public static CompletableFuture<List<World>> list() {
-        return CompletableFuture.supplyAsync(() -> {
-            List<World> out = new ArrayList<>();
-            if (!Files.isDirectory(root())) return out;
-            try (Stream<Path> found = Files.list(root())) {
-                for (Path p : found.toList()) {
-                    try {
-                        UUID id = UUID.fromString(p.getFileName().toString());
-                        List<WorldStore.Copy> copies = store(id).copies();
-                        if (!copies.isEmpty()) out.add(new World(id, about(id).getProperty("name", "?"), copies));
-                    } catch (IllegalArgumentException | IOException skip) {
-                        LOG.debug("Skipping {}", p.getFileName());
-                    }
+        return CompletableFuture.supplyAsync(WorldCopies::read, WORKER).thenApplyAsync(l -> l, Minecraft.getInstance());
+    }
+
+    static List<World> read() { // worker
+        List<World> out = new ArrayList<>();
+        if (!Files.isDirectory(root())) return out;
+        try (Stream<Path> found = Files.list(root())) {
+            for (Path p : found.toList()) {
+                try {
+                    UUID id = UUID.fromString(p.getFileName().toString());
+                    List<WorldStore.Copy> copies = store(id).copies();
+                    if (!copies.isEmpty()) out.add(new World(id, about(id).getProperty("name", "?"), copies));
+                } catch (IllegalArgumentException | IOException skip) {
+                    LOG.debug("Skipping {}", p.getFileName());
                 }
-            } catch (IOException e) {
-                LOG.warn("Couldn't list the shared worlds: {}", e.toString());
             }
-            out.sort(java.util.Comparator.comparing(w -> w.name().toLowerCase(java.util.Locale.ROOT)));
-            return out;
-        }, WORKER).thenApplyAsync(l -> l, Minecraft.getInstance());
+        } catch (IOException e) {
+            LOG.warn("Couldn't list the shared worlds: {}", e.toString());
+        }
+        out.sort(java.util.Comparator.comparing(w -> w.name().toLowerCase(java.util.Locale.ROOT)));
+        return out;
     }
 
     /** The newest copy of a world, if there is one. Completes on the client thread. */

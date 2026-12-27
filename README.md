@@ -71,6 +71,8 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 - **Hand over** next to a friend's name moves the world to their computer. They're asked first, then get the newest copy, and everyone moves over.
 - If the host's game closes or the connection drops, friends with a copy can press **Take over**. Anything played since the last update isn't in the copy. The screen shows how old your copy is.
 - Friends with a copy can also open the world from Singleplayer when nobody is hosting it. Missing mods stop it from opening, and a different mod version gives a warning. Everyone keeps their own inventory.
+- In Singleplayer, each shared world says who played your version last and when, such as "Last played by AK, yesterday 9:14 PM".
+- Before a shared world opens, Chain Link checks whether a Discord friend who's online has a newer version. If so, it warns you, and **Ask them to open it** shows them a pop-up. When they open the world, you join and get their version. This needs Discord status on for both of you and this Chain Link version or later. If the friend with the newest version is offline, Chain Link can't know, so check the date.
 - Moving by yourself to the new host needs Chain Link, Discord, and being Discord friends with the new host. Everyone else needs the new link.
 - Only one person should host at a time. Chain Link warns you when a Discord friend already has the world open, but can't prevent it. If it was played in two places, you choose which version continues, and the other is kept as a backup.
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).

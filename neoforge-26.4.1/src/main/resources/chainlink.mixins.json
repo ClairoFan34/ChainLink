@@ -9,6 +9,7 @@
     "DataFixTypesMixin",
     "DisconnectedScreenAccessor",
     "IntegratedServerMixin",
+    "LevelSummaryMixin",
     "MinecraftMixin",
     "NetworkRegistryAccessor",
     "PlayerTabOverlayMixin",

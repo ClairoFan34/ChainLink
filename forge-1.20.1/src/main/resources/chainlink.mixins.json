@@ -12,6 +12,7 @@
     "NetworkRegistryAccessor",
     "ServerStatusPacketListenerImplMixin",
     "IntegratedServerMixin",
+    "LevelSummaryMixin",
     "JoinMultiplayerScreenMixin",
     "PauseScreenMixin",
     "PlayerTabOverlayMixin",

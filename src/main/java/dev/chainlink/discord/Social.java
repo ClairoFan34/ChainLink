@@ -11,9 +11,12 @@ import dev.chainlink.core.social.JoinDesk;
 import dev.chainlink.core.social.JoinKeys;
 import dev.chainlink.core.social.OpenWorlds;
 import dev.chainlink.core.social.Presence;
+import dev.chainlink.core.social.VersionBeacon;
+import dev.chainlink.core.world.WorldVersion;
 import dev.chainlink.host.HostSafety;
 import dev.chainlink.mods.JoinCheck;
 import dev.chainlink.settings.ChainLinkSettings;
+import dev.chainlink.shared.LastPlayed;
 import dev.chainlink.shared.SharedWorld;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -86,6 +89,14 @@ public final class Social {
     private static final long ASK_TIMEOUT_MS = 30_000;
     /** Starts the join secret of a Chain Link world. The host's Discord id follows; the address is never in it. */
     private static final String HOST_SECRET = "cl-host~";
+    /** Goes with the versions of shared worlds in our status, see {@link VersionBeacon}. */
+    private final String versionSalt = VersionBeacon.newSalt();
+    /** Discord refused a status with versions in it, so it goes without. The status matters more. */
+    private boolean versionsRefused;
+    /** While we ask a friend to open a shared world: the party id that says so, and until when. */
+    private String openRequest;
+    private long openRequestUntil;
+    private static final long OPEN_REQUEST_MS = 5_000;
     /** A host whose invite was accepted in Discord itself, waiting until we can see their world. 0 for none. */
     private long wantedHost;
     private long wantedSince;
@@ -276,6 +287,12 @@ public final class Social {
             String party = asking != null ? HostBeacon.Ask.encode(asking.keys().publicKey(), asking.session())
                     : address.map(this::hostParty).orElse(null);
             if (!hosting) max = 1; // only matters while asking, when there's a party but no world
+            boolean versions = false;
+            if (party == null && !hosting) {
+                party = System.currentTimeMillis() < openRequestUntil ? openRequest : versionsParty();
+                versions = party != null;
+                if (versions) players = max = 0; // nobody to count
+            }
             // Discord only offers its own invite button for a status with a join secret, so without one it stays away.
             String secret = hosting && ChainLinkSettings.discordInvites() && selfId() != 0
                     ? HOST_SECRET + Long.toUnsignedString(selfId()) : null;
@@ -284,7 +301,7 @@ public final class Social {
             if (signature.equals(lastPresenceSignature) || now - lastPresenceAt < MIN_PRESENCE_INTERVAL_MS) return;
             lastPresenceSignature = signature;
             lastPresenceAt = now;
-            publish(where, details, party, players, max, secret);
+            publish(where, details, party, players, max, secret, versions);
         });
     }
 
@@ -307,7 +324,8 @@ public final class Social {
         tick();
     }
 
-    private void publish(Presence.Where where, String details, String party, int players, int max, String joinSecret) {
+    private void publish(Presence.Where where, String details, String party, int players, int max, String joinSecret,
+                         boolean versions) {
         Memory activity = Handles.newHandle();
         Memory partyHandle = null;
         Memory secrets = null;
@@ -320,8 +338,10 @@ public final class Social {
                 partyHandle = Handles.newHandle();
                 lib.Discord_ActivityParty_Init(partyHandle);
                 lib.Discord_ActivityParty_SetId(partyHandle, Handles.in(party));
-                lib.Discord_ActivityParty_SetCurrentSize(partyHandle, players);
-                lib.Discord_ActivityParty_SetMaxSize(partyHandle, max);
+                if (max > 0) {
+                    lib.Discord_ActivityParty_SetCurrentSize(partyHandle, players);
+                    lib.Discord_ActivityParty_SetMaxSize(partyHandle, max);
+                }
                 lib.Discord_ActivityParty_SetPrivacy(partyHandle, DiscordNative.PARTY_PRIVATE);
                 lib.Discord_Activity_SetParty(activity, partyHandle);
             }
@@ -339,6 +359,7 @@ public final class Social {
                 String error = resultError(result);
                 if (error != null) {
                     LOG.warn("Discord presence update failed: {}", error);
+                    if (versions) versionsRefused = true;
                     lastPresenceSignature = ""; // retry later
                     return;
                 }
@@ -783,6 +804,51 @@ public final class Social {
             worlds.from(id).filter(b -> b.isWorld(world)).ifPresent(b -> out.add(b.session()));
         }
         return out;
+    }
+
+    // ---- versions of shared worlds ----
+
+    /** Tells friends which versions of shared worlds are here, or null when there's nothing to tell. */
+    private String versionsParty() {
+        if (versionsRefused) return null;
+        java.util.UUID me = Minecraft.getInstance().getUser().getProfileId();
+        return VersionBeacon.encode(versionSalt, LastPlayed.all().stream()
+                .filter(w -> w.members().keySet().stream().anyMatch(id -> !id.equals(me)))
+                .map(w -> new VersionBeacon.Played(w.version(), w.at())).toList()).orElse(null);
+    }
+
+    /** A friend who's online and has a version of a shared world that we don't, and when it was played. */
+    public record Elsewhere(long friend, String name, java.time.Instant at) {}
+
+    /**
+     * The friend with the latest version that isn't among ours. Empty doesn't mean that ours is the newest: friends who
+     * are offline, hosting something else or on an older Chain Link don't say what they have.
+     */
+    public Optional<Elsewhere> versionElsewhere(java.util.UUID world, List<WorldVersion> ours) {
+        if (!refreshFriends()) return Optional.empty();
+        List<Elsewhere> found = new ArrayList<>();
+        for (FriendView.Friend f : cachedAll) {
+            VersionBeacon.parse(parties.get(f.discordId())).flatMap(b -> b.unknown(world, ours))
+                    .ifPresent(at -> found.add(new Elsewhere(f.discordId(), f.displayName(), at)));
+        }
+        return found.stream().max(java.util.Comparator.comparing(Elsewhere::at));
+    }
+
+    /** Asks a friend's game to open this shared world. Lasts a few seconds, so call it again while still waiting. */
+    public void askToOpen(long friend, java.util.UUID world) {
+        VersionBeacon.parse(parties.get(friend)).ifPresent(b -> openRequest = VersionBeacon.request(b.salt(), world));
+        if (openRequest != null) openRequestUntil = System.currentTimeMillis() + OPEN_REQUEST_MS;
+    }
+
+    /** A friend who would like our version of a shared world. */
+    public record Asker(long id, String name, String minecraftName) {}
+
+    /** The friends asking us to open this shared world. The caller checks that they share it. */
+    public List<Asker> askingFor(java.util.UUID world) {
+        if (!refreshFriends()) return List.of();
+        String request = VersionBeacon.request(versionSalt, world);
+        return cachedAll.stream().filter(f -> f.minecraftName().isPresent() && request.equals(parties.get(f.discordId())))
+                .map(f -> new Asker(f.discordId(), f.displayName(), f.minecraftName().get())).toList();
     }
 
     /** Whether we pressed Join and the host's game hasn't answered yet. */
