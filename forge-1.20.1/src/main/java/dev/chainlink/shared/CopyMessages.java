@@ -20,11 +20,13 @@ import java.util.function.Function;
  * world. All of it is optional, so players without Chain Link join as before.
  */
 public final class CopyMessages {
-    private static final int CHECKSUM = 64, NAME = 64, VERSION = 20_000;
+    private static final int CHECKSUM = 64, NAME = 64, VERSION = 20_000, FILE = 200, ADDRESS = 254;
     private static final String PROTOCOL = "1";
     private static SimpleChannel channel;
     /** For {@link InWorld} and what comes after it. Apart, because alpha 11 only has the messages in {@link #channel}. */
     private static SimpleChannel hosting;
+    /** For {@link InDrive} and what comes after it, for the same reason. */
+    private static SimpleChannel drive;
 
     private CopyMessages() {}
 
@@ -128,11 +130,50 @@ public final class CopyMessages {
         }
     }
 
+    /**
+     * Host to member: this world is in a friend's Google Drive too.
+     *
+     * @param file   its id there, which is no use to anyone it isn't shared with
+     * @param keeper Minecraft name of the friend whose Drive it is
+     */
+    public record InDrive(UUID world, String file, String keeper) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(world).writeUtf(file, FILE).writeUtf(keeper, NAME);
+        }
+
+        static InDrive read(FriendlyByteBuf b) {
+            return new InDrive(b.readUUID(), b.readUtf(FILE), b.readUtf(NAME));
+        }
+    }
+
+    /** Member to host: share the file with this Google account. Only sent after the player said yes. */
+    public record DriveAsk(UUID world, String address) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(world).writeUtf(address, ADDRESS);
+        }
+
+        static DriveAsk read(FriendlyByteBuf b) {
+            return new DriveAsk(b.readUUID(), b.readUtf(ADDRESS));
+        }
+    }
+
+    /** Host to member: whether that worked. */
+    public record DriveAnswer(boolean shared) {
+        void write(FriendlyByteBuf b) {
+            b.writeBoolean(shared);
+        }
+
+        static DriveAnswer read(FriendlyByteBuf b) {
+            return new DriveAnswer(b.readBoolean());
+        }
+    }
+
     public static void register() {
         // Accepting "missing" on both sides is what makes it optional.
         var accepts = NetworkRegistry.acceptMissingOr(PROTOCOL);
         channel = NetworkRegistry.newSimpleChannel(new ResourceLocation(ChainLinkMod.MOD_ID, "copies"), () -> PROTOCOL, accepts, accepts);
         hosting = NetworkRegistry.newSimpleChannel(new ResourceLocation(ChainLinkMod.MOD_ID, "hosting"), () -> PROTOCOL, accepts, accepts);
+        drive = NetworkRegistry.newSimpleChannel(new ResourceLocation(ChainLinkMod.MOD_ID, "drive"), () -> PROTOCOL, accepts, accepts);
         toClient(channel, 0, Offer.class, Offer::write, Offer::read, WorldCopies::onOffer);
         toClient(channel, 1, Piece.class, Piece::write, Piece::read, WorldCopies::onPiece);
         toServer(channel, 2, Ask.class, Ask::write, Ask::read, SharedWorld::onAsk);
@@ -141,6 +182,9 @@ public final class CopyMessages {
         toClient(hosting, 1, HostAsk.class, HostAsk::write, HostAsk::read, HostSwitch::onHostAsk);
         toClient(hosting, 2, Moving.class, Moving::write, Moving::read, HostSwitch::onMoving);
         toServer(hosting, 3, HostAnswer.class, HostAnswer::write, HostAnswer::read, SharedWorld::onHostAnswer);
+        toClient(drive, 0, InDrive.class, InDrive::write, InDrive::read, DriveInvite::onInDrive);
+        toClient(drive, 1, DriveAnswer.class, DriveAnswer::write, DriveAnswer::read, DriveInvite::onAnswer);
+        toServer(drive, 2, DriveAsk.class, DriveAsk::write, DriveAsk::read, SharedWorld::onDriveAsk);
     }
 
     private static <T> void toClient(SimpleChannel channel, int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
@@ -160,6 +204,7 @@ public final class CopyMessages {
 
     /** The channel a message goes through. */
     private static SimpleChannel of(Object message) {
+        if (message instanceof InDrive || message instanceof DriveAsk || message instanceof DriveAnswer) return drive;
         boolean about = message instanceof InWorld || message instanceof HostAsk || message instanceof Moving || message instanceof HostAnswer;
         return about ? hosting : channel;
     }
@@ -167,6 +212,11 @@ public final class CopyMessages {
     /** Whether this player's Chain Link knows about changing hosts. */
     static boolean canMove(ServerPlayer player) {
         return hosting.isRemotePresent(player.connection.connection);
+    }
+
+    /** Whether this player's Chain Link knows about shared worlds in Google Drive. */
+    static boolean canUseDrive(ServerPlayer player) {
+        return drive.isRemotePresent(player.connection.connection);
     }
 
     /** Whether this player's game has Chain Link. */

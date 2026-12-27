@@ -5,6 +5,8 @@ import dev.chainlink.host.HostSafety;
 import dev.chainlink.settings.ChainLinkSettings;
 import dev.chainlink.shared.CopyMessages.Progress;
 import dev.chainlink.shared.SharedWorld;
+import dev.chainlink.sync.GoogleAccount;
+import dev.chainlink.sync.SharedCloud;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -15,6 +17,7 @@ import net.minecraft.sounds.SoundEvents;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /** For the host: share this world, and pick which allowed friends get a copy of it on their computer. */
@@ -59,6 +62,12 @@ public final class SharedWorldScreen extends Screen {
             cy += 4;
             cy = duringPlay(g, mx, my, ix, cy, iw) + 6;
             friends(g, mx, my, ix, cy, iw, y + h - footer - cy);
+        }
+        Optional<UUID> world = on && GoogleAccount.available() ? SharedWorld.world() : Optional.empty();
+        if (world.isPresent()) {
+            Component label = Component.translatable(SharedCloud.link(world.get()).isPresent() ? "chainlink.cloud.button.on" : "chainlink.cloud.button");
+            button(g, mx, my, ix, y + h - footer + 6, Math.min(iw - 88, font.width(label) + 16), label,
+                    () -> minecraft.setScreen(new SharedDriveScreen(this, world.get())));
         }
         button(g, mx, my, ix + iw - 80, y + h - footer + 6, 80, Component.translatable("gui.done"), this::onClose);
     }

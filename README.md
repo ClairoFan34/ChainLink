@@ -73,6 +73,12 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 - Friends with a copy can also open the world from Singleplayer when nobody is hosting it. Missing mods stop it from opening, and a different mod version gives a warning. Everyone keeps their own inventory.
 - In Singleplayer, each shared world says who played your version last and when, such as "Last played by AK, yesterday 9:14 PM".
 - Before a shared world opens, Chain Link checks whether a Discord friend who's online has a newer version. If so, it warns you, and **Ask them to open it** shows them a pop-up. When they open the world, you join and get their version. This needs Discord status on for both of you and this Chain Link version or later. If the friend with the newest version is offline, Chain Link can't know, so check the date.
+- **Google Drive…** in the same place keeps the world in your Google Drive too, so friends can play the newest version while you're offline. It's free and uses your Drive's space.
+  - Whoever hosts uploads the world when they close it. Before anyone opens it, Chain Link gets a newer version from Drive, or says so when it can't check.
+  - Friends you picked see **Set it up** in chat when they join. They sign in with Google and pick the world's file once. The host's computer uses their Google address to share the file, and everyone who uses the file can see that address in Google Drive.
+  - If two people play at the same time, the second upload doesn't replace the first. You choose which version continues, and the other is kept as a backup.
+  - When Drive is full, uploads stop and Chain Link tells you. Friends still get copies by playing with the host.
+  - A friend you remove can't get new versions, but keeps the copy on their computer. Up to 22 friends can use one world's file.
 - Moving by yourself to the new host needs Chain Link, Discord, and being Discord friends with the new host. Everyone else needs the new link.
 - Only one person should host at a time. Chain Link warns you when a Discord friend already has the world open, but can't prevent it. If it was played in two places, you choose which version continues, and the other is kept as a backup.
 - **Settings > Shared worlds** lists the copies on your computer. **Restore** adds one to Singleplayer as a new world, with everyone's inventories. You choose how many backups to keep (1 to 10, 1 by default).

@@ -117,9 +117,18 @@ public final class DriveClient {
 
     /** Makes a folder, inside {@code parent} or at the top of My Drive when that is null. */
     public DriveFile createFolder(String name, DriveFileId parent, Map<String, String> notes) throws IOException {
+        return create(name, "application/vnd.google-apps.folder", parent, notes);
+    }
+
+    /** Makes a file with nothing in it yet, at the top of My Drive. */
+    public DriveFile createEmpty(String name, Map<String, String> notes) throws IOException {
+        return create(name, "application/zip", null, notes);
+    }
+
+    private DriveFile create(String name, String type, DriveFileId parent, Map<String, String> notes) throws IOException {
         JsonObject body = new JsonObject();
         body.addProperty("name", name);
-        body.addProperty("mimeType", "application/vnd.google-apps.folder");
+        body.addProperty("mimeType", type);
         if (parent != null) {
             JsonArray parents = new JsonArray();
             parents.add(parent.id());
@@ -129,6 +138,32 @@ public final class DriveClient {
         return file(json(text(request(endpoints.drive() + "/files?fields=" + enc(FIELDS))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))).body()));
+    }
+
+    /**
+     * Lets another Google account read and replace a file. Google doesn't send them an email.
+     *
+     * @return the id to take it back with
+     */
+    public String share(DriveFileId id, String address) throws IOException {
+        JsonObject body = new JsonObject();
+        body.addProperty("type", "user");
+        body.addProperty("role", "writer");
+        body.addProperty("emailAddress", address);
+        JsonObject o = json(text(request(endpoints.drive() + "/files/" + id.id() + "/permissions?sendNotificationEmail=false&fields=id")
+                .header("Content-Type", "application/json; charset=UTF-8")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))).body());
+        if (!o.has("id")) throw new DriveException(Kind.OTHER, "unexpected answer");
+        return new DriveFileId(o.get("id").getAsString()).id();
+    }
+
+    /** Takes back what {@link #share} gave. Fine when that already happened. */
+    public void unshare(DriveFileId id, String permission) throws IOException {
+        try {
+            text(request(endpoints.drive() + "/files/" + id.id() + "/permissions/" + new DriveFileId(permission).id()).DELETE());
+        } catch (DriveException e) {
+            if (e.kind() != Kind.MISSING) throw e;
+        }
     }
 
     /** Puts a file in a folder, taking it out of where it was, and changes notes on it. Its contents stay. */

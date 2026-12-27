@@ -72,12 +72,17 @@ public final class WorldCopies {
 
     // ---- on this computer ----
 
-    private static Path root() {
+    public static Path root() {
         return FMLPaths.GAMEDIR.get().resolve("chainlink-worlds");
     }
 
+    /** Where a world's copies are, with what else Chain Link knows about it. */
+    public static Path folder(UUID world) {
+        return root().resolve(world.toString());
+    }
+
     public static WorldStore store(UUID world) {
-        return STORES.computeIfAbsent(world, id -> new WorldStore(root().resolve(id.toString()), Clock.systemUTC()));
+        return STORES.computeIfAbsent(world, id -> new WorldStore(folder(id), Clock.systemUTC()));
     }
 
     /** Whether there can be copies of any world on this computer. Quick, so it can be asked while a screen opens. */
@@ -345,7 +350,7 @@ public final class WorldCopies {
         send(p);
     }
 
-    private static void send(CustomPacketPayload message) {
+    static void send(CustomPacketPayload message) {
         var connection = Minecraft.getInstance().getConnection();
         if (connection != null && connection.hasChannel(message.type())) connection.send(message);
     }

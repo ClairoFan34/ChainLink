@@ -75,6 +75,7 @@ def IN_FILE = [
                 'PacketDistributor.sendToPlayer('                         : 'CopyMessages.toPlayer(',
                 'p.connection.hasChannel(Offer.TYPE)'                     : 'CopyMessages.reaches(p)',
                 'p.connection.hasChannel(InWorld.TYPE)'                   : 'CopyMessages.canMove(p)',
+                'p.connection.hasChannel(InDrive.TYPE)'                   : 'CopyMessages.canUseDrive(p)',
                 'p.connection.hasChannel(HostAsk.TYPE)'                   : 'CopyMessages.canMove(p)',
                 'p.connection.hasChannel(Moving.TYPE)'                    : 'CopyMessages.canMove(p)',
         ],

@@ -8,6 +8,9 @@ import dev.chainlink.shared.HostedWorlds.Check;
 import dev.chainlink.shared.HostedWorlds.Step;
 import dev.chainlink.shared.LastPlayed;
 import dev.chainlink.shared.NewerWorld;
+import dev.chainlink.sync.GoogleAccount;
+import dev.chainlink.sync.SharedCloud;
+import dev.chainlink.sync.WorldSync;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -37,6 +40,10 @@ public final class SharedGateScreen extends AskScreen {
     /** Opens to friends by itself, so that everyone can move here. */
     private final boolean toFriends;
     private boolean closed;
+    /** Google Drive has been asked, or the player goes on without it. */
+    private boolean driveDone;
+    private WorldSync.Job job;
+    private Runnable afterJob;
 
     private SharedGateScreen(UUID world, Path folder, boolean toFriends, Runnable cancel, Runnable play) {
         super(Component.translatable("chainlink.shared.title"));
@@ -90,7 +97,83 @@ public final class SharedGateScreen extends AskScreen {
         then(HostedWorlds.check(world, folder), this::checked);
     }
 
+    /** Gets a newer version from Google Drive first, if the world is there. */
+    private void askDrive(Check c) {
+        WorldSync.Job running = SharedCloud.job(world);
+        if (running != null && running.upload) {
+            show(Component.translatable("chainlink.sync.gate.uploading"), withoutDrive(c));
+            follow(running, () -> askDrive(c));
+            return;
+        }
+        show(Component.translatable("chainlink.sync.gate.checking"), withoutDrive(c));
+        SharedCloud.newer(world, c.versions(), (found, problem) -> {
+            if (closed || driveDone) return;
+            if (problem != null) driveProblem(c, problem);
+            else if (found.isEmpty()) {
+                driveDone = true;
+                checked(c);
+            } else {
+                WorldSync.Job download = SharedCloud.download(world, found.get());
+                show(Component.translatable("chainlink.sync.gate.downloading"));
+                follow(download, () -> {
+                    if (download.problem() != null) {
+                        driveProblem(c, download.problem());
+                        return;
+                    }
+                    driveDone = true;
+                    check(); // it's a copy on this computer now
+                });
+            }
+        });
+    }
+
+    private void driveProblem(Check c, WorldSync.Problem problem) {
+        if (problem == WorldSync.Problem.SIGNED_OUT) {
+            ask(Component.translatable("chainlink.sync.gate.sign_in"), new Choice(Component.translatable("chainlink.sync.sign_in"), () -> {
+                show(Component.translatable("chainlink.sync.waiting"));
+                GoogleAccount.signIn(() -> {
+                    if (!closed) askDrive(c);
+                });
+            }), withoutDrive(c));
+        } else if (problem == WorldSync.Problem.MISSING) {
+            ask(Component.translatable("chainlink.cloud.missing"), again(), new Choice(Component.translatable("chainlink.cloud.forget"), () -> {
+                SharedCloud.forget(world);
+                driveDone = true;
+                checked(c);
+            }), withoutDrive(c));
+        } else ask(Component.translatable("chainlink.cloud.unchecked", problem.text()), again(), withoutDrive(c));
+    }
+
+    private Choice withoutDrive(Check c) {
+        return new Choice(Component.translatable("chainlink.sync.play"), () -> {
+            job = null;
+            driveDone = true;
+            checked(c);
+        });
+    }
+
+    private void follow(WorldSync.Job job, Runnable then) {
+        this.job = job;
+        afterJob = then;
+    }
+
+    @Override
+    protected int percent() {
+        return job == null ? -1 : job.percent();
+    }
+
+    @Override
+    public void tick() {
+        if (job == null || !job.finished()) return;
+        job = null;
+        afterJob.run();
+    }
+
     private void checked(Check c) {
+        if (!toFriends && !driveDone && SharedCloud.link(world).isPresent()) {
+            askDrive(c);
+            return;
+        }
         Optional<Social.Elsewhere> newer = toFriends || c.step() == Step.NOTHING ? Optional.empty()
                 : Social.get().versionElsewhere(world, c.versions());
         if (newer.isPresent()) warn(c, newer.get());
@@ -183,6 +266,8 @@ public final class SharedGateScreen extends AskScreen {
     @Override
     public void onClose() {
         closed = true;
+        GoogleAccount.cancelSignIn();
+        if (job != null && !job.upload) job.cancel();
         cancel.run();
     }
 }

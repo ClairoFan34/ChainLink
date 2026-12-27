@@ -152,4 +152,31 @@ class DriveClientTest {
                 file(20 << 20), n -> stop[0] = true, () -> stop[0]));
         assertEquals(one, drive.get(new DriveFileId(one.id())));
     }
+
+    @Test
+    void aFriendUsesASharedFileOnceTheyPickedIt() throws Exception {
+        DriveFile f = drive.createEmpty("W.zip", Map.of("chainlink", "shared-world"));
+        DriveFileId id = new DriveFileId(f.id());
+        assertEquals(0, f.size());
+        String friend = "friend@example.com";
+        DriveClient theirs = new DriveClient(http, google.endpoints(), renew -> auth.refresh("other:" + friend).access(), 1);
+        assertEquals(friend, theirs.account());
+
+        String permission = drive.share(id, friend);
+        assertEquals(Kind.MISSING, kind(() -> theirs.get(id)), "sharing alone isn't enough");
+        var a = GoogleAuth.Attempt.start(5);
+        URI page = auth.pick(a, id, friend);
+        assertTrue(page.toString().contains("trigger_onepick=true&file_ids=" + f.id()));
+        String back = http.send(HttpRequest.newBuilder(URI.create(page + "&as=" + friend)).build(), HttpResponse.BodyHandlers.discarding())
+                .headers().firstValue("Location").orElseThrow();
+        assertTrue(auth.exchange(a, GoogleAuth.code(a, back)).access().endsWith(friend));
+
+        Path world = file(100);
+        theirs.upload(id, "W.zip", Map.of("version", "v2"), world, n -> {}, () -> false);
+        assertEquals("v2", drive.get(id).notes().get("version"), "the owner sees what the friend uploaded");
+        drive.unshare(id, permission);
+        drive.unshare(id, permission);
+        assertEquals(Kind.MISSING, kind(() -> theirs.get(id)));
+        assertEquals("v2", drive.get(id).notes().get("version"));
+    }
 }
