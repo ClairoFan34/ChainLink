@@ -423,6 +423,7 @@ public final class WorldSync {
             notes.put(SyncRecord.VERSION, r.version().id());
             notes.put(SyncRecord.UPLOADED_AT, Long.toString(System.currentTimeMillis()));
             notes.put(SyncRecord.UPLOADED_BY, computerName());
+            notes.put(SyncRecord.FOLDER, PackName.clean(job.world.getFileName().toString()));
             PackName.Pack pack = pack(job.world);
             notes.put(SyncRecord.PACK, pack.name().isEmpty() ? null : pack.name());
             notes.put(SyncRecord.PACK_VERSION, pack.version().isEmpty() ? null : pack.version());
@@ -467,6 +468,15 @@ public final class WorldSync {
         }
         Map<String, String> notes = world.file().notes();
         return new PackName.Pack(notes.getOrDefault(SyncRecord.PACK, ""), notes.getOrDefault(SyncRecord.PACK_VERSION, ""));
+    }
+
+    /**
+     * The name of the folder a world in the list is saved in, which tells apart worlds with the same name. For one that is
+     * only in Drive, the folder on the computer that uploaded it, and empty when that wasn't noted.
+     */
+    public static String saveFolder(World world) {
+        return world.folder() != null ? world.folder().getFileName().toString()
+                : world.file().notes().getOrDefault(SyncRecord.FOLDER, "");
     }
 
     /** A world uploaded before there were folders, or whose move didn't work. */

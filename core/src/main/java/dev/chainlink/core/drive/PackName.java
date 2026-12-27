@@ -137,7 +137,8 @@ public final class PackName {
         return "";
     }
 
-    private static String clean(String s) {
+    /** Without control characters, and short enough to be noted on a file in Drive. */
+    public static String clean(String s) {
         if (s == null) return "";
         String t = s.replaceAll("[\\p{Cc}\\p{Cf}]", " ").strip();
         // A note in Drive holds 124 bytes, its name included.
