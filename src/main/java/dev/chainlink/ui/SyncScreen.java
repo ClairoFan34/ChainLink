@@ -254,7 +254,15 @@ public final class SyncScreen extends Screen {
         Component when = uploaded > 0 ? Component.translatable("chainlink.sync.uploaded", when(uploaded))
                 : about.lastPlayed() > 0 ? Component.translatable("chainlink.sync.last_played", when(about.lastPlayed())) : Component.empty();
         int tx = x + PICTURE + 10, tw = bx - tx - 4, ty = y + 4;
-        g.drawString(font, Ore.fit(font, world.name(), tw), tx, ty, Ore.WHITE, false);
+        String name = Ore.fit(font, world.name(), tw);
+        g.drawString(font, name, tx, ty, Ore.WHITE, false);
+        // Worlds can share a name, but not a folder. The hover text has all of a long one.
+        String folder = WorldSync.saveFolder(world);
+        int left = tw - font.width(name) - 8;
+        if (!folder.isEmpty() && left > 40) {
+            g.drawString(font, Ore.fit(font, Component.translatable("chainlink.sync.folder", folder).getString(), left),
+                    tx + tw - left, ty, Ore.MUTED, false);
+        }
         for (String line : new String[]{modpack(world).getString(), String.join(", ", facts), when.getString(), stateText.getString()}) {
             if (line.isEmpty()) continue;
             ty += 10;
@@ -267,6 +275,8 @@ public final class SyncScreen extends Screen {
     private List<FormattedCharSequence> details(WorldSync.World world, WorldPreview about, long uploaded, Component state) {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal(world.name()));
+        String folder = WorldSync.saveFolder(world);
+        if (!folder.isEmpty()) lines.add(Component.translatable("chainlink.sync.folder", folder));
         lines.add(state);
         lines.add(modpack(world));
         lines.add(minecraftVersion(about));

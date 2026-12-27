@@ -342,6 +342,7 @@
   "chainlink.sync.played.hours": "%s h %s min de jeu",
   "chainlink.sync.day": "Jour %s",
   "chainlink.sync.size": "%s sur le disque",
+  "chainlink.sync.folder": "Dossier : %s",
   "chainlink.sync.drive_size": "%s dans Google Drive",
   "chainlink.sync.stop.title": "Ne plus synchroniser %s ?",
   "chainlink.sync.stop.body": "Le monde reste sur cet ordinateur et son dernier envoi reste dans Google Drive. Ce que tu joues ici à partir de maintenant n'est plus envoyé. Tes autres ordinateurs continuent de le synchroniser.",

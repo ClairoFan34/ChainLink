@@ -22,7 +22,9 @@ public record SyncRecord(String fileId, String synced, WorldVersion version) {
             /* Drive's own time also changes with the notes above. */
             UPLOADED_AT = "uploadedAt", UPLOADED_BY = "uploadedBy",
             /* The modpack it was last played in. */
-            PACK = "pack", PACK_VERSION = "packVersion";
+            PACK = "pack", PACK_VERSION = "packVersion",
+            /* The name of the folder it is saved in on the computer that uploaded it. */
+            FOLDER = "folder";
 
     public enum Step {
         /** This computer has the newest version. */

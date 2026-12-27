@@ -16,13 +16,12 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ## Download
 
-Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.11**.
+Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.12**. The 26.4.1 preview is paused and not part of releases from alpha 12 on.
 
 | Your game | Jar |
 | --- | --- |
 | NeoForge 1.21.1 | `chainlink-<version>.jar` |
 | Forge 1.20.1 | `chainlink-forge-1.20.1-<version>.jar` |
-| NeoForge 26.4.1 (preview) | `chainlink-neoforge-26.4.1-<version>.jar` |
 
 Everyone who uses Chain Link in your group should have the same version. If you're updating, take the old Chain Link jar out of `mods` first.
 
@@ -34,6 +33,8 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 4. Start the game. Discord's library is built into the release jar and unpacks itself the first time you sign in.
 
 ## Minecraft 26.4.1 (preview)
+
+**Work on this version is paused.** Its code is still in this repository, but releases don't include it.
 
 - **There's no e4mc for it yet.** The newest one, 6.2.3, crashes Minecraft 26.4.1 at the start, so NeoForge asks you to remove it. Without e4mc your world has no link: only players on your own network can join, by Minecraft's own LAN list or your computer's address. Chain Link says so when you open the world.
 - Chain Link accepts the first e4mc version after 6.2.3 without an update, but that still has to be tried.
@@ -167,7 +168,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ### Making a release
 
-Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.11`. GitHub builds and tests it on macOS and Windows and puts the three jars in a draft pre-release, which you check and publish.
+Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.12`. GitHub builds and tests it on macOS and Windows and puts the three jars in a draft pre-release. While 26.4.1 is paused, remove its jar from the draft, then check and publish.
 
 ## Project layout
 

@@ -342,6 +342,7 @@
   "chainlink.sync.played.hours": "%s Std. %s Min. gespielt",
   "chainlink.sync.day": "Tag %s",
   "chainlink.sync.size": "%s auf der Festplatte",
+  "chainlink.sync.folder": "Ordner: %s",
   "chainlink.sync.drive_size": "%s in Google Drive",
   "chainlink.sync.stop.title": "%s nicht mehr synchronisieren?",
   "chainlink.sync.stop.body": "Die Welt bleibt auf diesem Computer, und die zuletzt hochgeladene Version bleibt in Google Drive. Was du ab jetzt hier spielst, wird nicht hochgeladen. Deine anderen Computer synchronisieren sie weiter.",
