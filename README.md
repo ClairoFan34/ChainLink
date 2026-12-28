@@ -16,7 +16,7 @@ Chain Link is a client-side [NeoForge](https://neoforged.net/) mod for Minecraft
 
 ## Download
 
-Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.12**. The 26.4.1 preview is paused and not part of releases from alpha 12 on.
+Get the newest jar from [Releases](https://github.com/ClairoFan34/ChainLink/releases). The newest builds are marked *Pre-release*, and the same jar works on Windows and macOS. This page describes **0.1.0-alpha.13**. The 26.4.1 preview is paused and not part of releases from alpha 12 on.
 
 | Your game | Jar |
 | --- | --- |
@@ -95,6 +95,7 @@ Everyone who uses Chain Link in your group should have the same version. If you'
 - **Manage** next to a world in **My computers** moves it to another folder or a new one, or deletes it from Drive. **Manage** next to a folder renames it, or deletes it with its worlds. Deleting goes to Drive's trash and keeps the worlds on your computers.
 - The list shows each world's picture, play time, game mode and last upload, also for worlds that are only in Drive. Hover over one for its day, size and Minecraft version, and which computer uploaded it.
 - **Stop syncing** next to a world turns sync off for it on this computer. The world stays here and its last upload stays in Drive. **Sync** picks it up again.
+- If a synced world's file was deleted from Drive, the upload fails and offers **Upload again**, which puts a new copy there.
 - You get a warning if the world is still open on another computer. If you played it on both, you choose which version to continue, and the other is kept as a backup under **Settings > Shared worlds**.
 - Chain Link only sees the files it made in your Drive. Your sign-in is kept in Windows Credential Manager or macOS Keychain.
 - **My computers** only shows in jars built with a Google client secret, such as the release jars.
@@ -168,7 +169,7 @@ To have e4mc in the dev client, add `-Pe4mc_maven_version=<version>` with an e4m
 
 ### Making a release
 
-Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.12`. GitHub builds and tests it on macOS and Windows and puts the three jars in a draft pre-release. While 26.4.1 is paused, remove its jar from the draft, then check and publish.
+Set `mod_version` in `gradle.properties`, then push a tag with the same version, such as `v0.1.0-alpha.13`. GitHub builds and tests it on macOS and Windows and puts the three jars in a draft pre-release. While 26.4.1 is paused, remove its jar from the draft, then check and publish.
 
 ## Project layout
 

@@ -315,6 +315,7 @@
   "chainlink.sync.uploading.about": "Lass Minecraft offen, bis das fertig ist. Sonst beginnt das Hochladen beim nächsten Mal von vorn.",
   "chainlink.sync.background": "Im Hintergrund weiter",
   "chainlink.sync.again": "Erneut versuchen",
+  "chainlink.sync.upload_again": "Erneut hochladen",
   "chainlink.sync.play": "Trotzdem spielen",
   "chainlink.sync.gate.checking": "Suche in Google Drive nach einer neueren Version…",
   "chainlink.sync.gate.uploading": "Diese Welt wird noch in Google Drive hochgeladen.",

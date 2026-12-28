@@ -104,9 +104,14 @@ public final class WorldSync {
             this.work = work;
         }
 
-        /** Does the same work once more, after a problem. */
+        /** A world synced on this computer whose file in Drive is gone: trying again puts a new one there. */
+        public boolean uploadsAgain() {
+            return upload && problem == Problem.MISSING && record(world).isPresent();
+        }
+
+        /** Only from a button the player pressed, since a file they deleted comes back this way. */
         public Job again() {
-            return run(world, upload, work);
+            return run(world, upload, uploadsAgain() ? WorldSync::continueSync : work);
         }
 
         boolean cancelled() {

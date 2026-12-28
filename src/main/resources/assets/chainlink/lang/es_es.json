@@ -315,6 +315,7 @@
   "chainlink.sync.uploading.about": "No cierres Minecraft hasta que termine. Si lo cierras, la subida empezará de nuevo la próxima vez.",
   "chainlink.sync.background": "Seguir en segundo plano",
   "chainlink.sync.again": "Reintentar",
+  "chainlink.sync.upload_again": "Subir de nuevo",
   "chainlink.sync.play": "Jugar igualmente",
   "chainlink.sync.gate.checking": "Buscando una versión más reciente en Google Drive…",
   "chainlink.sync.gate.uploading": "Este mundo aún se está subiendo a Google Drive.",
