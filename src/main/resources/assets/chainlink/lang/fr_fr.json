@@ -315,6 +315,7 @@
   "chainlink.sync.uploading.about": "Garde Minecraft ouvert jusqu'à la fin. Si tu le fermes, l'envoi recommencera la prochaine fois.",
   "chainlink.sync.background": "Continuer en arrière-plan",
   "chainlink.sync.again": "Réessayer",
+  "chainlink.sync.upload_again": "Renvoyer",
   "chainlink.sync.play": "Jouer quand même",
   "chainlink.sync.gate.checking": "Recherche d'une version plus récente dans Google Drive…",
   "chainlink.sync.gate.uploading": "Ce monde est encore en cours d'envoi vers Google Drive.",

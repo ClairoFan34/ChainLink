@@ -36,6 +36,7 @@ public final class SyncUploadScreen extends Screen {
             return;
         }
         again.active = job.problem() != null && job.problem() != WorldSync.Problem.CHOOSE && job.problem() != WorldSync.Problem.FRIEND_FIRST;
+        again.setMessage(Component.translatable(job.uploadsAgain() ? "chainlink.sync.upload_again" : "chainlink.sync.again"));
         leave.setMessage(Component.translatable(job.problem() != null ? "gui.done" : "chainlink.sync.background"));
     }
 

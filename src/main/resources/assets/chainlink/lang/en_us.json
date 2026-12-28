@@ -332,6 +332,7 @@
   "chainlink.sync.uploading.about": "Keep Minecraft open until this is done. If you close it, the upload starts again next time.",
   "chainlink.sync.background": "Continue in background",
   "chainlink.sync.again": "Try again",
+  "chainlink.sync.upload_again": "Upload again",
   "chainlink.sync.play": "Play anyway",
   "chainlink.sync.gate.checking": "Checking Google Drive for a newer version…",
   "chainlink.sync.gate.uploading": "This world is still uploading to Google Drive.",
